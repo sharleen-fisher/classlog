@@ -181,7 +181,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-09a';
+const APP_VERSION='2026-12-09b';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Uses work time well','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FBSEC={mine:[['a','Doing well'],['b','Needs to work on']],self:[['a','Doing well'],['b','Goal']]};
@@ -483,7 +483,7 @@ function manageView(){const c=cls();
  <div class="row" style="margin-top:8px"><input id="ncrit" maxlength="40" placeholder="e.g. Asked a question"><button data-a="mcadd">Add</button></div>
  <h3>CSV export for ${esc(c.name)}</h3><div class="row"><button data-a="csv" data-id="all">Everything</button><button data-a="csv" data-id="month">Monthly attendance</button></div><div id="csvout"></div>`:''}
  ${D.classes.some(x=>x.sample)?'<h3>Practice classes</h3><button class="danger" data-a="mclear">Delete all practice classes</button>':''}
- <div class="acts" style="align-items:center"><span style="margin-right:auto;font-size:13px;color:var(--mute)">App version ${APP_VERSION}</span><button class="pri" data-a="close">Done</button></div>`);
+ <div class="acts" style="align-items:center"><span style="margin-right:auto;font-size:13px;color:var(--mute)">App version ${APP_VERSION} · <a href="typetest.html" style="color:var(--sel)">Typing test</a></span><button class="pri" data-a="close">Done</button></div>`);
  kvKeys().then(keys=>{const s=keys.filter(k=>String(k).startsWith('snap-')).sort().reverse(),el=$('snaps');if(!el)return;
   el.innerHTML=s.length?'One copy is kept for each day you open the app (last 14).'+s.map(k=>`<div class="li"><span>${nice(k.slice(5),1)}</span><button data-a="snap" data-id="${esc(k)}">Restore this day</button></div>`).join(''):'None yet. One is made each day you open the app.'}).catch(()=>{const el=$('snaps');if(el)el.textContent='Not available.'})}
 function confirmReplace(d,label){const n=(d.classes||[]).length;

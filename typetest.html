@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typing test</title>
+<style>
+body{font:17px/1.45 -apple-system,system-ui,sans-serif;margin:0;padding:20px 20px 300px;background:#fff;color:#15171c}
+h1{font-size:26px;margin:0 0 4px}
+p{margin:4px 0 14px;color:#555}
+.t{border:1px solid #dde;border-radius:12px;padding:12px 14px;margin:0 0 12px}
+.t b{display:block;margin-bottom:6px}
+input,textarea{font-size:17px;padding:8px 10px;border:1px solid #99a;border-radius:8px;width:100%;box-sizing:border-box}
+#info{font-size:13px;color:#666;white-space:pre-wrap;background:#f4f5f7;border-radius:8px;padding:10px}
+a.back{display:inline-block;margin:0 0 16px;font-weight:700;color:#2643d0;font-size:18px}
+.fix{position:fixed;left:20px;right:20px;bottom:20px;background:#fff;border:2px solid #2643d0;border-radius:12px;padding:12px;box-shadow:0 6px 24px rgba(0,0,0,.2)}
+.ok{color:#11805a;font-weight:700}
+</style>
+</head>
+<body>
+<a class="back" href="./">&#8249; Back to Class Log</a>
+<h1>Typing test</h1>
+<p>Tap each box and try to type a letter. Note which numbers let you type.</p>
+
+<div class="t"><b>1. Plain text box</b><input type="text" data-n="1"></div>
+<div class="t"><b>2. Plain text area</b><textarea rows="2" data-n="2"></textarea></div>
+<div class="t"><b>3. Number box (like "Other %")</b><input type="number" inputmode="numeric" data-n="3"></div>
+<div class="t"><b>4. Box that the page focuses when you tap the button</b><input type="text" id="f4" data-n="4"><button id="b4" style="margin-top:8px;font-size:17px;padding:8px 14px">Focus box 4</button></div>
+<div class="t"><b>5. Editable text (not a box)</b><div contenteditable="true" data-n="5" style="border:1px solid #99a;border-radius:8px;padding:8px 10px;min-height:24px"></div></div>
+
+<p>Typed so far: <span id="got" class="ok">nothing yet</span></p>
+<div id="info"></div>
+
+<div class="fix"><b>6. Box in a floating panel (like the pop-ups)</b><input type="text" data-n="6"></div>
+
+<script>
+var got = {};
+document.addEventListener('input', function (e) {
+  var n = e.target.getAttribute('data-n'); if (!n) return;
+  got[n] = true;
+  document.getElementById('got').textContent = 'box ' + Object.keys(got).sort().join(', ');
+});
+document.getElementById('b4').addEventListener('click', function () { document.getElementById('f4').focus(); });
+var standalone = (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+document.getElementById('info').textContent =
+  'Home Screen app mode: ' + (standalone ? 'yes' : 'no') + '\n' +
+  'Screen: ' + screen.width + ' x ' + screen.height + ', window ' + innerWidth + ' x ' + innerHeight + '\n' +
+  'Touch points: ' + navigator.maxTouchPoints + '\n' +
+  'Browser: ' + navigator.userAgent;
+</script>
+</body>
+</html>
