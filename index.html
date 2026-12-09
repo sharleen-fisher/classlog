@@ -31,6 +31,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 button{-webkit-user-select:none;user-select:none}
+input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;touch-action:auto}
 button,input,select,textarea{font:inherit;color:inherit}
 button{touch-action:manipulation;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
@@ -180,6 +181,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
+const APP_VERSION='2026-12-09a';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Uses work time well','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FBSEC={mine:[['a','Doing well'],['b','Needs to work on']],self:[['a','Doing well'],['b','Goal']]};
@@ -481,7 +483,7 @@ function manageView(){const c=cls();
  <div class="row" style="margin-top:8px"><input id="ncrit" maxlength="40" placeholder="e.g. Asked a question"><button data-a="mcadd">Add</button></div>
  <h3>CSV export for ${esc(c.name)}</h3><div class="row"><button data-a="csv" data-id="all">Everything</button><button data-a="csv" data-id="month">Monthly attendance</button></div><div id="csvout"></div>`:''}
  ${D.classes.some(x=>x.sample)?'<h3>Practice classes</h3><button class="danger" data-a="mclear">Delete all practice classes</button>':''}
- <div class="acts"><button class="pri" data-a="close">Done</button></div>`);
+ <div class="acts" style="align-items:center"><span style="margin-right:auto;font-size:13px;color:var(--mute)">App version ${APP_VERSION}</span><button class="pri" data-a="close">Done</button></div>`);
  kvKeys().then(keys=>{const s=keys.filter(k=>String(k).startsWith('snap-')).sort().reverse(),el=$('snaps');if(!el)return;
   el.innerHTML=s.length?'One copy is kept for each day you open the app (last 14).'+s.map(k=>`<div class="li"><span>${nice(k.slice(5),1)}</span><button data-a="snap" data-id="${esc(k)}">Restore this day</button></div>`).join(''):'None yet. One is made each day you open the app.'}).catch(()=>{const el=$('snaps');if(el)el.textContent='Not available.'})}
 function confirmReplace(d,label){const n=(d.classes||[]).length;
@@ -531,6 +533,10 @@ $('prev').onclick=()=>{st.date=addDays(st.date,-1);render()};
 $('next').onclick=()=>{st.date=addDays(st.date,1);render()};
 $('undo').onclick=()=>{if(!undoStack.length)return;D=JSON.parse(undoStack.pop());if(!D.classes.some(c=>c.id==st.cls))st.cls=(D.classes.find(c=>!c.arch)||{}).id;save();render();if(!$('modal').hidden)manageView();toast('Undone')};
 $('modal').addEventListener('click',e=>{if(e.target.id=='modal')closeDlg()});
+// iPad safety net: make sure a tapped text box really gets focus (and the keyboard)
+document.addEventListener('touchend',e=>{const t=e.target;if(!t||!t.tagName)return;
+ const typable=t.tagName=='TEXTAREA'||(t.tagName=='INPUT'&&!['file','date','checkbox','radio','button'].includes(t.type));
+ if(typable&&document.activeElement!==t)t.focus()},{passive:true});
 document.addEventListener('input',e=>{if(e.target.id!='ntitle')return;const bs=document.querySelectorAll('#tkind button');
  if(e.target.value.trim())bs.forEach(b=>b.classList.remove('on'));else if(!document.querySelector('#tkind .on')&&bs[0])bs[0].classList.add('on')});
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){closeDlg();$('page').hidden=true}if(e.key=='Enter'&&e.target.id=='otx')act('otherok')});
