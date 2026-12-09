@@ -1,6 +1,6 @@
 // Class Log offline support. Change VERSION whenever any app file changes,
 // so the iPad picks up the new version (it then offers "Tap to update").
-const VERSION = 'classlog-2026-12-08a';
+const VERSION = 'classlog-2026-12-08b';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
