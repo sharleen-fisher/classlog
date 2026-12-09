@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Class Log">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Class Log</title>
+<style>
+/* VOICE everyday work tool, used mid-lesson: calm, big targets, no decoration
+   IDEA a class register page: one ruled grid of names, marks written beside them
+   PICTURE the name grid itself, filling the screen, each tile carrying today's mark
+   COLOUR white ground, ink, register blue for selection, green/amber for observations, red for unexplained
+   TYPE Atkinson Hyperlegible for everything (names must read at a glance)
+   LAYOUT top bar (class, date, undo); mode tabs; name grid left, tool panel right; stacks under 760px */
+:root{color-scheme:light dark;
+--bg:#ffffff;--ink:#15171c;--mute:#646b78;--line:#e2e5ea;--tile:#f3f4f7;--panel:#f7f8fa;
+--sel:#2643d0;--selbg:#e6ebff;--good:#11805a;--goodbg:#dff5ea;--warn:#a86400;--warnbg:#fff0d6;
+--bad:#c0213a;--badbg:#ffe1e6;--info:#4b5a8a;--infobg:#e9edf7;--vio:#6b3fb5;--viobg:#f0e8fc}
+@media(prefers-color-scheme:dark){:root{
+--bg:#111317;--ink:#eceef2;--mute:#9ba2ae;--line:#2a2e36;--tile:#1b1e24;--panel:#16181d;
+--sel:#7088ff;--selbg:#222c55;--good:#3fd39a;--goodbg:#123726;--warn:#f2ab45;--warnbg:#3b2a10;
+--bad:#ff7388;--badbg:#3d1820;--info:#a9b6e6;--infobg:#232a3d;--vio:#bf9cff;--viobg:#2e2342}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+button,input,select,textarea{font:inherit;color:inherit}
+button{touch-action:manipulation;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+button:disabled{opacity:.4}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px;padding:0 10px}
+.app{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) 0 env(safe-area-inset-left,0)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:20px;white-space:nowrap}
+.pills{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none}
+.pill{flex:none;border-radius:999px;font-weight:700}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.date{display:flex;align-items:center;gap:4px}
+.date input{width:150px}
+.date button{width:44px;padding:0}
+.modes{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.mode{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;font-weight:700;color:var(--mute);background:none}
+.mode.on{color:var(--ink);border-bottom-color:var(--sel)}
+.work{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 350px;min-height:0}
+.names{display:flex;flex-direction:column;min-height:0;padding:12px 16px 16px}
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.bar .count{font-weight:700;margin-right:auto}
+.bar .hint{color:var(--mute);margin-right:auto}
+.grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));grid-auto-rows:minmax(62px,1fr);gap:8px;overflow-y:auto;align-content:stretch}
+.tile{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;background:var(--tile);border:2px solid transparent;border-radius:14px;padding:6px 10px;min-height:62px}
+.tile .nm{font-weight:700;font-size:17px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.tile .sub{font-size:13px;line-height:1.3;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tile .tag{position:absolute;top:6px;right:8px;font-size:13px;font-weight:700;padding:1px 7px;border-radius:999px}
+.tile.sel{border-color:var(--sel);background:var(--selbg)}
+.tile.sel::after{content:"";position:absolute;left:6px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--sel)}
+.t-L{background:var(--warnbg);color:var(--warn)}.t-E{background:var(--infobg);color:var(--info)}.t-X{background:var(--viobg);color:var(--vio)}.t-U{background:var(--badbg);color:var(--bad)}
+.t-good{background:var(--goodbg);color:var(--good)}.t-warn{background:var(--warnbg);color:var(--warn)}.t-bad{background:var(--badbg);color:var(--bad)}.t-plain{background:var(--line);color:var(--ink)}
+.panel{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:14px 16px 24px}
+.panel h2{font-size:20px;margin:0 0 2px}
+.panel .note{color:var(--mute);font-size:14px;margin:0 0 12px}
+.panel h3{font-size:15px;margin:18px 0 8px}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.btns.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.big{min-height:56px;font-weight:700;font-size:17px;border-width:2px}
+.b-L{border-color:var(--warn);color:var(--warn)}.b-E{border-color:var(--info);color:var(--info)}.b-X{border-color:var(--vio);color:var(--vio)}.b-U{border-color:var(--bad);color:var(--bad)}
+.wide{grid-column:1/-1}
+.ghost{background:none}
+.crit{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:5px 6px;margin-bottom:5px}
+.halves{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px;gap:5px;align-items:center}
+.halves .lab{font-weight:700;font-size:15px;line-height:1.2;padding-left:4px;overflow-wrap:anywhere}
+.half{min-height:44px;padding:0;font-weight:700;font-size:17px;border:2px solid;align-self:start}
+.crit .chips{margin:4px 0 0 2px;gap:3px}.crit .chip{min-height:26px;font-size:13px;padding:0 8px}.half.pos{border-color:var(--good);color:var(--good);background:var(--goodbg)}
+.half.neg{border-color:var(--warn);color:var(--warn);background:var(--warnbg)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chip{min-height:32px;padding:0 10px;border-radius:999px;font-size:14px;border:0}
+.chip.pos{background:var(--goodbg);color:var(--good)}.chip.neg{background:var(--warnbg);color:var(--warn)}
+.row{display:flex;gap:8px;align-items:center}
+.row select{flex:1}
+.lv{min-height:52px;font-weight:700;font-size:18px}
+.work.wide{grid-template-columns:minmax(0,1fr) 470px}
+.fbc{gap:5px}.chip.fb{min-height:38px;font-size:15px;border:1px solid var(--line);background:var(--bg)}
+.panel .fbh{margin:12px 0 6px}
+.chip.fb.on.a{background:var(--goodbg);color:var(--good);border-color:var(--good);font-weight:700}
+.chip.fb.on.b{background:var(--selbg);color:var(--sel);border-color:var(--sel);font-weight:700}
+.chip.fb.more{color:var(--mute);border-style:dashed}
+.fbline{font-size:13px;color:var(--mute);padding-top:0}
+.lv.R{color:var(--bad)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--good);vertical-align:-2px}
+.wait{display:grid;grid-template-columns:minmax(0,1fr) 74px auto;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:6px}
+.wait b{display:block}.wait small{color:var(--mute)}
+.wait input{width:74px}
+.empty{color:var(--mute);background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:14px;font-size:15px}
+.sample{font-size:13px;color:var(--mute);margin-top:18px}
+/* student page and dialogs */
+.page{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:20;padding:16px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+.page[hidden],.modal[hidden]{display:none}
+.phead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1100px;margin:0 auto 16px}
+.phead h1{font-size:34px;line-height:1.05;margin:0;letter-spacing:-.02em;flex:1}
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;max-width:1100px;margin:0 auto}
+.card{border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h2{font-size:18px;margin:0 0 10px}
+.grade{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;background:var(--selbg);border-color:transparent}
+.grade .lvl{font-size:64px;font-weight:700;line-height:1;color:var(--sel);text-align:center;min-width:110px}
+.grade .lvl small{display:block;font-size:14px;color:var(--mute);font-weight:400;margin-top:6px}
+.grade ul{margin:0;padding-left:20px}.grade li{margin:3px 0}
+.grade .how{color:var(--mute);font-size:13px;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--mute);font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.dates{font-size:13px;color:var(--mute);padding-top:0}
+.ob{display:grid;grid-template-columns:minmax(0,1fr) 1fr 1fr;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px}
+.meter{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.meter i{display:block;height:12px;border-radius:6px}
+.scroll{overflow-x:auto}
+.modal{position:fixed;inset:0;background:rgba(10,12,18,.45);z-index:30;display:flex;align-items:center;justify-content:center;padding:16px}
+.dlg{background:var(--bg);border-radius:18px;width:min(560px,100%);max-height:90%;overflow-y:auto;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.dlg h2{margin:0 0 12px;font-size:22px}
+.dlg h3{margin:20px 0 8px;font-size:16px}
+.dlg label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+.dlg input,.dlg textarea{width:100%}
+.dlg textarea{min-height:120px;padding:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+.pri{background:var(--sel);color:#fff;border-color:var(--sel);font-weight:700}
+.danger{color:var(--bad);border-color:var(--bad)}
+.li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.li span{flex:1}
+.li button{min-height:38px;padding:0 10px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:40;font-weight:700;max-width:90%;transition:opacity .2s}
+.toast[hidden],.upd[hidden]{display:none}
+.upd{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:41;background:var(--sel);color:#fff;border:0;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+#manage.due{position:relative}#manage.due::after{content:"";position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:50%;background:var(--bad)}
+details summary{min-height:36px;display:flex;align-items:center}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:760px){
+ body{overflow:auto}.app{height:auto;min-height:100%}
+ .top{flex-wrap:wrap}.pills{order:3;flex-basis:100%}
+ .work,.work.wide{grid-template-columns:minmax(0,1fr)}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:62px;overflow:visible}
+ .panel{border-left:0;border-top:1px solid var(--line)}
+ .pgrid{grid-template-columns:minmax(0,1fr)}
+ .grade{grid-template-columns:minmax(0,1fr)}
+ .phead h1{font-size:28px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+ <header class="top">
+  <div class="brand">Class log</div>
+  <div class="pills" id="pills"></div>
+  <div class="date">
+   <button id="prev" aria-label="Previous day">&#8249;</button>
+   <input type="date" id="day" aria-label="Date">
+   <button id="next" aria-label="Next day">&#8250;</button>
+  </div>
+  <button id="undo" disabled>Undo</button>
+  <button id="manage">Manage</button>
+ </header>
+ <nav class="modes" id="modes"></nav>
+ <main class="work">
+  <section class="names"><div class="bar" id="bar"></div><div class="grid" id="grid"></div></section>
+  <aside class="panel" id="panel"></aside>
+ </main>
+</div>
+<div class="page" id="page" hidden></div>
+<div class="modal" id="modal" hidden><div class="dlg" id="dlg"></div></div>
+<div class="toast" id="toast" hidden></div>
+<button class="upd" id="update" hidden>A new version of Class Log is ready. Tap to update.</button>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+<script>
+{
+const KEY='classlog.data';
+const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Uses work time well','Challenges self','Helps others','Positive class culture'];
+const FB_EXTRA=['Completes practice'];
+const FBSEC={mine:[['a','Doing well'],['b','Needs to work on']],self:[['a','Doing well'],['b','Goal']]};
+const LEVELS=['4+','4','4-','3+','3','3-','2+','2','2-','1+','1','1-','R'];
+const LNUM={'4+':4.33,'4':4,'4-':3.67,'3+':3.33,'3':3,'3-':2.67,'2+':2.33,'2':2,'2-':1.67,'1+':1.33,'1':1,'1-':.67,'R':.3};
+const ATT={L:'Late',E:'Excused',X:'Explained',U:'Unexplained'};
+const MODES=[['att','Attendance'],['obs','Participation'],['prac','Work check'],['asm','Assessment'],['stu','Students']];
+const KIND={mine:'Teacher assessment',self:'Self-assessment'};
+const WEIGHTS={asm:40,prac:25,obs:20,att:15};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
+const nice=(s,y)=>pd(s).toLocaleDateString('en-CA',y?{weekday:'short',month:'short',day:'numeric',year:'numeric'}:{weekday:'short',month:'short',day:'numeric'});
+const short=s=>pd(s).toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+const monthName=k=>pd(k+'-01').toLocaleDateString('en-CA',{month:'long',year:'numeric'});
+const uid=()=>Math.random().toString(36).slice(2,9);
+const today=()=>ds(new Date());
+
+let D,st,undoStack=[];
+
+function sample(){
+ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+ const crit=()=>CRIT.map(l=>({id:uid(),label:l}));
+ const mk=(name,list)=>({id:uid(),name,arch:false,crit:crit(),students:list.split(',').map(n=>{const [f,...l]=n.trim().split(' ');return{id:uid(),first:f,last:l.join(' ')}})});
+ const cls=[
+  mk('Math 8A','Amara Okafor,Liam Chen,Sofia Rossi,Noah Tremblay,Ava Singh,Ethan Nguyen,Maya Haddad,Lucas Martin,Zoe Campbell,Owen Fraser,Leah Kim,Mateo Silva,Hana Sato,Isaac Byrne,Chloe Roy,Daniel Osei,Aria Patel,Jonah Ward,Priya Shah,Caleb Moore,Nora Lefebvre,Eli Brooks,Fatima Ali,Ryan Doyle,Grace Liu,Adam Kowalski,Mila Novak,Sam Gagnon'),
+  mk('Math 8B','Jasmine Wright,Theo Clarke,Ella Murphy,Kai Tanaka,Layla Hassan,Ben Wilson,Ruby Grant,Arjun Mehta,Clara Dubois,Finn Walsh,Ivy Chen,Omar Farah,Lily Park,Jack Bennett,Sara Costa,Max Becker,Anya Ivanova,Leo Santos,Emma Wright,Yusuf Demir,Tara Kelly,Nate Fox'),
+  mk('Science 7','Alex Morgan,Bea Lopez,Cyrus Rahimi,Dina Abebe,Evan Stone,Faye Lam,Gabe Romero,Hugo Laurent,Iris Young,Jules Moreau,Kira Cole,Luca Bianchi,Mira Joshi,Niko Petrov,Olive Hunt,Paolo Greco,Quinn Reid,Rosa Vega,Seth Ito,Tess Price,Uma Rao,Vince Hale,Wren Ellis,Xavi Ortiz')];
+ const d={classes:cls,att:{},obs:{},prac:[],asm:[]};
+ const t=today();
+ for(const c of cls){
+  d.att[c.id]={};d.obs[c.id]={};
+  for(let i=1;i<=40;i++){const day=addDays(t,-i),w=pd(day).getDay();if(w==0||w==6)continue;
+   const a={};for(const s of c.students){const r=rnd();if(r<.03)a[s.id]='L';else if(r<.045)a[s.id]='E';else if(r<.055)a[s.id]='X';else if(r<.062)a[s.id]='U'}
+   if(Object.keys(a).length)d.att[c.id][day]=a;
+   if(i%2){const o=[];for(let k=0;k<7;k++){const s=c.students[Math.floor(rnd()*c.students.length)],cr=c.crit[Math.floor(rnd()*c.crit.length)];o.push({s:s.id,c:cr.id,v:rnd()<.75?1:-1})}d.obs[c.id][day]=o}}
+  d.att[c.id][t]={[c.students[3].id]:'L',[c.students[8].id]:'U'};
+  d.obs[c.id][t]=[{s:c.students[0].id,c:c.crit[0].id,v:1},{s:c.students[5].id,c:c.crit[0].id,v:1},{s:c.students[2].id,c:c.crit[2].id,v:1},{s:c.students[7].id,c:c.crit[3].id,v:-1}];
+  for(const back of [28,21,14,7]){const res={};for(const s of c.students){const r=rnd();if(r<.06)res[s.id]={t:'A'};else if(r<.3)res[s.id]={t:'P',p:[40,50,60,75,80][Math.floor(rnd()*5)]}}
+   if(back==14)res[c.students[6].id]={t:'P',p:85,warned:true};
+   d.prac.push({id:uid(),cid:c.id,date:addDays(t,-back),title:back==21?'Notes':'Practice',res})}
+  d.prac.push({id:uid(),cid:c.id,date:t,title:'Practice',res:{[c.students[1].id]:{t:'F',warned:true},[c.students[4].id]:{t:'P',p:60}}});
+  const lv=(base)=>{const r={};for(const s of c.students){const x=rnd();r[s.id]=x<.05?'ABS':x<.08?'NL':LEVELS[Math.max(0,Math.min(12,base+Math.floor(rnd()*5)-2))]}return r};
+  d.asm.push({id:uid(),cid:c.id,kind:'self',date:addDays(t,-24),res:lv(4)});
+  const mine={};for(const s of c.students)mine[s.id]=LEVELS[Math.max(0,Math.min(12,4+Math.floor(rnd()*5)-2))];
+  const pick=n=>{const r=[];while(r.length<n){const x=[...CRIT,...FB_EXTRA][Math.floor(rnd()*(CRIT.length+1))];if(!r.includes(x))r.push(x)}return r};
+  const fbm={},fbs={};c.students.slice(0,12).forEach(s=>{fbm[s.id]={a:pick(2),b:pick(1)};fbs[s.id]={a:pick(1),b:pick(1)}});
+  d.asm.push({id:uid(),cid:c.id,kind:'mine',date:addDays(t,-10),res:mine,fb:fbm});
+  d.asm.push({id:uid(),cid:c.id,kind:'self',date:addDays(t,-2),res:lv(3),fb:fbs});
+  d.asm.push({id:uid(),cid:c.id,kind:'mine',date:t,res:{}});
+ }
+ cls.forEach(c=>c.sample=true);return d;
+}
+function addSample(){const s=sample();D.classes.push(...s.classes);Object.assign(D.att,s.att);Object.assign(D.obs,s.obs);D.prac.push(...s.prac);D.asm.push(...s.asm)}
+function removeClass(id){D.classes=D.classes.filter(c=>c.id!=id);delete D.att[id];delete D.obs[id];D.prac=D.prac.filter(p=>p.cid!=id);D.asm=D.asm.filter(a=>a.cid!=id);if(st.cls==id)st.cls=(D.classes.find(c=>!c.arch)||{}).id}
+
+/* ---------- storage: IndexedDB on the device, localStorage as a second copy ---------- */
+const empty=()=>({v:1,classes:[],att:{},obs:{},prac:[],asm:[]});
+function migrate(d){d=d&&typeof d=='object'?d:empty();d.v=d.v||1;d.classes=d.classes||[];d.att=d.att||{};d.obs=d.obs||{};d.prac=d.prac||[];d.asm=d.asm||[];
+ for(const c of d.classes){c.students=c.students||[];c.crit=c.crit||CRIT.map(l=>({id:uid(),label:l}));d.att[c.id]=d.att[c.id]||{};d.obs[c.id]=d.obs[c.id]||{}}delete d.sample;return d}
+let dbp=null;
+function idb(){if(dbp)return dbp;dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('classlog',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});return dbp}
+function kvGet(k){return idb().then(db=>new Promise((ok,no)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}))}
+function kvSet(k,v){return idb().then(db=>new Promise((ok,no)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>ok();t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)}))}
+function kvKeys(){return idb().then(db=>new Promise((ok,no)=>{const q=db.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}))}
+function kvDel(k){return idb().then(db=>new Promise(ok=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=()=>ok();t.onerror=()=>ok()}))}
+async function load(){let txt=null;try{txt=await kvGet('data')}catch(e){}
+ if(!txt){try{txt=localStorage.getItem(KEY)}catch(e){}}
+ try{return txt?JSON.parse(txt):null}catch(e){return null}}
+let saving=Promise.resolve(),saveWarned=false;
+function save(){const txt=JSON.stringify(D);try{localStorage.setItem(KEY,txt)}catch(e){}
+ saving=saving.then(()=>kvSet('data',txt)).catch(()=>{if(!saveWarned){saveWarned=true;toast('Could not save on this iPad. Make a backup now (Manage).')}})}
+async function dailySnapshot(){try{const t=today(),keys=(await kvKeys()).filter(k=>String(k).startsWith('snap-')).sort();
+ if(!keys.includes('snap-'+t)&&D.classes.length){await kvSet('snap-'+t,JSON.stringify(D));keys.push('snap-'+t)}
+ for(const k of keys.slice(0,Math.max(0,keys.length-14)))await kvDel(k)}catch(e){}}
+
+const cls=()=>D.classes.find(c=>c.id==st.cls);
+const stuById=id=>cls().students.find(s=>s.id==id);
+function display(s,c){const dup=c.students.filter(o=>o.first.toLowerCase()==s.first.toLowerCase()).length>1;return s.first+(s.last?' '+(dup?s.last:s.last[0]+'.'):'')}
+const sorted=c=>[...c.students].sort((a,b)=>a.first.localeCompare(b.first)||a.last.localeCompare(b.last));
+
+function autoZero(){const lim=addDays(today(),-2);for(const p of D.prac)for(const k in p.res){const r=p.res[k];if(r.t=='F'&&p.date<=lim)p.res[k]={t:'P',p:0,warned:true,auto:true}}}
+function warnedAt(cid,sid,skipId){for(const p of D.prac.filter(p=>p.cid==cid&&p.id!=skipId).sort((a,b)=>a.date<b.date?-1:1)){const r=p.res[sid];if(r&&r.warned)return p.date}return null}
+
+function commit(fn,msg){undoStack.push(JSON.stringify(D));if(undoStack.length>40)undoStack.shift();fn();save();render();if(msg)toast(msg)}
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
+
+/* ---------- tile contents per mode ---------- */
+function prVal(r){if(!r)return null;if(r.t=='A')return['A','t-plain'];if(r.t=='F')return['<span class="dot"></span> waiting','t-good'];return[r.p+'%'+(r.auto?' (no update)':''),r.p>=75?'t-good':r.p>=50?'t-warn':'t-bad']}
+function lvTag(v){if(!v)return null;if(v=='ABS')return['Absent','t-plain'];if(v=='NL')return['No level','t-plain'];if(v.startsWith('O:'))return[esc(v.slice(2)),'t-plain'];return[v,LNUM[v]>=3?'t-good':LNUM[v]>=2?'t-warn':'t-bad']}
+function lvText(v){return !v?'':v=='ABS'?'Absent':v=='NL'?'No level':v.startsWith('O:')?v.slice(2):v}
+function tileInfo(s,c){
+ const m=st.mode;
+ if(m=='att'){const v=(D.att[c.id][st.date]||{})[s.id];return v?{tag:[ATT[v],'t-'+v]}:{sub:''}}
+ if(m=='obs'){const o=(D.obs[c.id][st.date]||[]).filter(x=>x.s==s.id);const p=o.filter(x=>x.v>0).length,n=o.length-p;return{sub:(p?'<b style="color:var(--good)">+'+p+'</b> ':'')+(n?'<b style="color:var(--warn)">&minus;'+n+'</b>':'')}}
+ if(m=='prac'){const p=D.prac.find(x=>x.id==st.prac);if(!p)return{};const w=warnedAt(c.id,s.id,p.id);return{tag:prVal(p.res[s.id]),sub:w?'warned '+short(w):''}}
+ if(m=='asm'){const a=D.asm.find(x=>x.id==st.asm);if(!a)return{};let sub='';
+  if(st.asmView=='fb'){const f=(a.fb||{})[s.id],[[,la],[,lb]]=FBSEC[a.kind];sub=f&&(f.a.length||f.b.length)?[f.a.length?la+' '+f.a.length:'',f.b.length?lb.split(' ')[0]+' '+f.b.length:''].filter(Boolean).join('<br>'):'No feedback yet';return{tag:lvTag(a.res[s.id]),sub}}
+  if(a.kind=='mine'){const self=D.asm.filter(x=>x.cid==c.id&&x.kind=='self'&&x.date<=a.date&&x.res[s.id]).sort((x,y)=>x.date<y.date?1:-1)[0];
+   const prev=D.asm.filter(x=>x.cid==c.id&&x.kind=='mine'&&x.id!=a.id&&x.date<=a.date&&x.res[s.id]).sort((x,y)=>x.date<y.date?1:-1)[0];
+   const sh=v=>v=='ABS'?'abs':v=='NL'?'none':v.startsWith('O:')?'other':v;
+   sub=[self?'Self '+esc(sh(self.res[s.id])):'',prev?'Teacher '+esc(sh(prev.res[s.id])):''].filter(Boolean).join('<br>')}
+  return{tag:lvTag(a.res[s.id]),sub}}
+ return{sub:''}
+}
+
+/* ---------- render ---------- */
+function render(){
+ const c=cls();
+ $('pills').innerHTML=D.classes.filter(x=>!x.arch||x.id==st.cls).map(x=>`<button class="pill${x.id==st.cls?' on':''}" data-a="cls" data-id="${x.id}">${esc(x.name)}${x.arch?' (archived)':''}</button>`).join('')||'';
+ $('day').value=st.date;
+ $('undo').disabled=!undoStack.length;
+ $('modes').innerHTML=MODES.map(([k,l])=>`<button class="mode${st.mode==k?' on':''}" data-a="mode" data-id="${k}">${l}</button>`).join('');
+ $('manage').classList.toggle('due',backupDue());
+ if(!c){$('bar').innerHTML='';$('panel').innerHTML='';$('panel').parentNode.classList.remove('wide');
+  $('grid').innerHTML=`<div class="empty" style="grid-column:1/-1;align-self:start"><h2 style="margin:0 0 6px;color:var(--ink)">Welcome to Class Log</h2>Add your first class, then paste in the class list.<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="pri" data-a="manage">Add a class</button><button data-a="loadsample">Try it with practice classes</button></div><p style="margin:10px 0 0">Everything stays on this iPad. Use <b>Manage → Back up</b> now and then to keep a copy in Files.</p></div>`;return}
+ if(st.mode=='prac'&&!D.prac.some(p=>p.id==st.prac&&p.cid==c.id))st.prac=(D.prac.filter(p=>p.cid==c.id).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).id;
+ if(st.mode=='asm'&&!D.asm.some(a=>a.id==st.asm&&a.cid==c.id))st.asm=(D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).id;
+ const n=st.sel.size;
+ $('bar').innerHTML=st.mode=='stu'?'<span class="hint">Tap a student to open their page</span>':
+  `<span class="count">${n?n+' selected':'Tap names, then choose'}</span><button data-a="all">Select all</button><button data-a="none"${n?'':' disabled'}>Clear selection</button>`;
+ if(!c.students.length){$('grid').innerHTML='<div class="empty">No students in this class. Tap <b>Manage</b> to paste a class list.</div>'}
+ else $('grid').innerHTML=sorted(c).map(s=>{const i=tileInfo(s,c);return`<button class="tile${st.sel.has(s.id)?' sel':''}" data-a="tile" data-id="${s.id}"><span class="nm">${esc(display(s,c))}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}${i.tag?`<span class="tag ${i.tag[1]}">${i.tag[0]}</span>`:''}</button>`}).join('');
+ $('panel').innerHTML=PANELS[st.mode](c);
+ $('panel').parentNode.classList.toggle('wide',st.mode=='asm'&&st.asmView=='fb'&&!!D.asm.find(x=>x.id==st.asm));
+}
+const sampleNote=()=>(cls()||{}).sample?'<p class="sample">Practice class with made-up names. Delete practice classes in Manage.</p>':'';
+const PANELS={
+ att(c){const day=D.att[c.id][st.date]||{};
+  return`<h2>Attendance</h2><p class="note">${nice(st.date,1)}. Blank means present.</p>
+  <div class="btns">${Object.entries(ATT).map(([k,l])=>`<button class="big b-${k}" data-a="att" data-id="${k}">${l}</button>`).join('')}
+  <button class="wide" data-a="att" data-id="">Present (clear)</button></div>
+  <h3>Today: ${Object.keys(day).length} marked, ${c.students.length-Object.keys(day).length} present</h3>
+  <p class="note">Monthly totals are on each student's page (Students tab).</p>${sampleNote()}`},
+ obs(c){const o=D.obs[c.id][st.date]||[];
+  return`
+  ${c.crit.map(cr=>{const mk=v=>o.map((x,i)=>[x,i]).filter(([x])=>x.c==cr.id&&x.v==v);const p=mk(1),n=mk(-1);
+   return`<div class="crit"><div class="halves"><span class="lab">${esc(cr.label)}
+   ${p.length+n.length?`<span class="chips">${[...p.map(([x,i])=>[x,i,'pos']),...n.map(([x,i])=>[x,i,'neg'])].map(([x,i,k])=>{const s=stuById(x.s);return s?`<button class="chip ${k}" data-a="unobs" data-id="${i}">${esc(display(s,c))} &times;</button>`:''}).join('')}</span>`:''}</span><button class="half pos" data-a="obs" data-id="${cr.id}" data-v="1">+ ${p.length||''}</button><button class="half neg" data-a="obs" data-id="${cr.id}" data-v="-1">&minus; ${n.length||''}</button></div></div>`}).join('')||'<div class="empty">No observations set up. Add some in Manage.</div>'}${sampleNote()}`},
+ prac(c){const list=D.prac.filter(p=>p.cid==c.id).sort((a,b)=>a.date<b.date?1:-1);const p=list.find(x=>x.id==st.prac);
+  let h=`<h2>Work check</h2><div class="row"><select id="pracSel" aria-label="Work check">${list.map(x=>`<option value="${x.id}"${x.id==st.prac?' selected':''}>${short(x.date)} · ${esc(x.title)}</option>`).join('')}</select><button data-a="newprac">New</button></div>`;
+  if(!p)return h+'<p class="note" style="margin-top:12px">No checks yet. Tap New to start one for the chosen date.</p>';
+  const waiting=Object.entries(p.res).filter(([,r])=>r.t=='F');
+  h+=`<p class="note" style="margin-top:8px">${nice(p.date,1)}. Blank means all or most done.</p>
+  <div class="btns three"><button class="big" data-a="pr" data-id="A">A</button>${[0,25,50,75].map(v=>`<button class="big" data-a="pr" data-id="${v}">${v}%</button>`).join('')}<button class="big" data-a="pr" data-id="">Done</button></div>
+  <div class="row" style="margin-top:8px"><input id="pct" type="number" inputmode="numeric" min="0" max="100" placeholder="Other %"><button data-a="prpct">Set %</button></div>
+  <button class="big wide" style="width:100%;margin-top:8px;color:var(--good);border-color:var(--good)" data-a="pr" data-id="F"><span class="dot"></span> Forgot work at home (warning)</button>
+  <p class="note" style="margin-top:6px">One warning per student this semester, across all work checks. A second &ldquo;forgot&rdquo; becomes 0%. Anything still waiting becomes 0% after 2 days.</p>
+  <h3>Waiting for update (${waiting.length})</h3>${waiting.length?waiting.map(([sid])=>{const s=stuById(sid);return s?`<div class="wait"><span><b>${esc(display(s,c))}</b><small>since ${short(p.date)}</small></span><input type="number" inputmode="numeric" min="0" max="100" placeholder="%" id="w_${sid}"><button data-a="wset" data-id="${sid}">Got it</button></div>`:''}).join(''):'<div class="empty">Nobody is waiting.</div>'}`;
+  return h+sampleNote()},
+ asm(c){const list=D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?1:-1);const a=list.find(x=>x.id==st.asm);
+  let h=`<h2>Assessment</h2><div class="row"><select id="asmSel" aria-label="Assessment">${list.map(x=>`<option value="${x.id}"${x.id==st.asm?' selected':''}>${short(x.date)} · ${KIND[x.kind]}</option>`).join('')}</select><button data-a="newasm">New</button></div>`;
+  if(!a)return h+'<p class="note" style="margin-top:12px">No assessments yet. Tap New.</p>';
+  const done=Object.keys(a.res).length;
+  h+=`<p class="note" style="margin-top:8px">${KIND[a.kind]} · ${nice(a.date,1)} · ${done} of ${c.students.length} entered</p>
+  <div class="seg" style="margin-bottom:8px"><button class="${st.asmView=='fb'?'':'on'}" data-a="asmv" data-id="level">Level</button><button class="${st.asmView=='fb'?'on':''}" data-a="asmv" data-id="fb">Feedback</button></div>`;
+  if(st.asmView=='fb')return h+fbPanel(c,a)+sampleNote();
+  h+=`${a.kind=='mine'?'<p class="note">Tiles show the latest self-assessment and the previous teacher level.</p>':''}
+  <div class="btns three">${LEVELS.slice(0,12).map(l=>`<button class="lv" data-a="lv" data-id="${l}">${l}</button>`).join('')}<button class="lv R" data-a="lv" data-id="R">R</button>
+  ${a.kind=='self'?'<button data-a="lv" data-id="ABS">Absent</button><button data-a="lv" data-id="NL">No level</button>':''}
+  <button data-a="other">Other&hellip;</button><button class="ghost" data-a="lv" data-id="">Clear</button></div>`;
+  return h+sampleNote()},
+ stu(c){const n=c.students.length;return`<h2>Students</h2><p class="note">${n} student${n==1?'':'s'} in ${esc(c.name)}. Each page shows attendance by month, observations, practice checks, assessments and a suggested participation level.</p>${sampleNote()}`}
+};
+
+/* ---------- assessment feedback ---------- */
+function fbOpts(c,a,sec){const base=[...c.crit.map(x=>x.label),...FB_EXTRA];const extra=new Set();for(const f of Object.values(a.fb||{}))for(const t of f[sec])if(!base.includes(t))extra.add(t);return[...base,...extra]}
+function fbPanel(c,a){
+ const ids=selected();
+ const on=(sec,t)=>ids.length&&ids.every(s=>((a.fb||{})[s]||{a:[],b:[]})[sec].includes(t));
+ let h=`<p class="note">${ids.length?'Tap to add or remove. Names stay selected until you clear them.':'Tap names first. With one name selected, their feedback is highlighted.'}</p>`;
+ if(a.kind=='mine'&&ids.length==1){const g=D.asm.filter(x=>x.cid==c.id&&x.kind=='self'&&x.date<=a.date&&x.fb&&x.fb[ids[0]]&&x.fb[ids[0]].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
+  if(g)h+=`<p class="note" style="color:var(--ink)"><b>Their goal (${short(g.date)}):</b> ${esc(g.fb[ids[0]].b.join(', '))}</p>`}
+ for(const [sec,lab] of FBSEC[a.kind]){const opts=fbOpts(c,a,sec);
+  h+=`<h3 class="fbh">${lab}</h3><div class="chips fbc">${opts.map((t,i)=>`<button class="chip fb${on(sec,t)?' on '+sec:''}" data-a="fb" data-sec="${sec}" data-id="${i}">${esc(t)}</button>`).join('')}<button class="chip fb more" data-a="fbother" data-sec="${sec}">+ Note&hellip;</button></div>`}
+ return h;
+}
+function fbToggle(c,a,sec,t){const ids=selected();if(!ids.length){toast('Tap one or more names first');return}
+ a.fb=a.fb||{};const all=ids.every(s=>a.fb[s]&&a.fb[s][sec].includes(t));
+ commit(()=>{ids.forEach(s=>{const f=a.fb[s]||(a.fb[s]={a:[],b:[]});if(all)f[sec]=f[sec].filter(x=>x!=t);else if(!f[sec].includes(t))f[sec].push(t);if(!f.a.length&&!f.b.length)delete a.fb[s]})},(all?'Removed: ':'Added: ')+t)}
+
+/* ---------- actions ---------- */
+function selected(){return[...st.sel]}
+function needSel(){if(!st.sel.size){toast('Tap one or more names first');return false}return true}
+function act(a,id,el){
+ const c=cls();
+ if(a=='cls'){st.cls=id;st.sel.clear();render();return}
+ if(a=='mode'){st.mode=id;st.sel.clear();render();return}
+ if(a=='all'){c.students.forEach(s=>st.sel.add(s.id));render();return}
+ if(a=='none'){st.sel.clear();render();return}
+ if(a=='tile'){if(st.mode=='stu'){openStudent(id);return}st.sel.has(id)?st.sel.delete(id):st.sel.add(id);render();return}
+ if(a=='att'){if(!needSel())return;const ids=selected();commit(()=>{const day=D.att[c.id][st.date]||(D.att[c.id][st.date]={});ids.forEach(s=>{if(id)day[s]=id;else delete day[s]});st.sel.clear()},(id?ATT[id]:'Present')+': '+ids.length);return}
+ if(a=='obs'){if(!needSel())return;const v=+el.dataset.v,ids=selected(),o0=D.obs[c.id][st.date]||[],has=s=>o0.some(x=>x.s==s&&x.c==id&&x.v==v),lab=c.crit.find(x=>x.id==id).label;
+  if(ids.every(has)){commit(()=>{D.obs[c.id][st.date]=o0.filter(x=>!(ids.includes(x.s)&&x.c==id&&x.v==v));st.sel.clear()},'Removed '+(v>0?'+ ':'− ')+lab+': '+ids.length);return}
+  commit(()=>{const o=D.obs[c.id][st.date]||(D.obs[c.id][st.date]=[]);ids.forEach(s=>{if(!has(s))o.push({s,c:id,v})});st.sel.clear()},(v>0?'+ ':'− ')+lab+': '+ids.length);return}
+ if(a=='unobs'){commit(()=>{D.obs[c.id][st.date].splice(+id,1)},'Removed');return}
+ if(a=='pr'||a=='prpct'){if(!needSel())return;const p=D.prac.find(x=>x.id==st.prac);let val=id;
+  if(a=='prpct'){const n=Math.round(+$('pct').value);if($('pct').value===''||n<0||n>100){toast('Enter a percentage from 0 to 100');return}val=String(n)}
+  const ids=selected(),zeroed=[];
+  commit(()=>{ids.forEach(s=>{const old=p.res[s],keep=old&&old.warned?{warned:true}:{};
+   if(val=='')delete p.res[s];else if(val=='A')p.res[s]={t:'A',...keep};
+   else if(val=='F'){const w=warnedAt(c.id,s,p.id);if(w){p.res[s]={t:'P',p:0,second:true};zeroed.push(display(stuById(s),c)+' (warned '+short(w)+')')}else p.res[s]={t:'F',warned:true}}
+   else p.res[s]={t:'P',p:+val,...keep}});st.sel.clear()});
+  if(zeroed.length)toast('Already warned, so 0%: '+zeroed.join(', '));return}
+ if(a=='wset'){const inp=$('w_'+id),n=Math.round(+inp.value);if(inp.value===''||n<0||n>100){toast('Enter the percentage first');inp.focus();return}const p=D.prac.find(x=>x.id==st.prac);commit(()=>{p.res[id]={t:'P',p:n,warned:true}},'Saved '+n+'%');return}
+ if(a=='lv'){if(!needSel())return;const as=D.asm.find(x=>x.id==st.asm),ids=selected();commit(()=>{ids.forEach(s=>{if(id)as.res[s]=id;else delete as.res[s]});st.sel.clear()},(id?lvText(id):'Cleared')+': '+ids.length);return}
+ if(a=='asmv'){st.asmView=id;render();return}
+ if(a=='fb'){const as=D.asm.find(x=>x.id==st.asm),sec=el.dataset.sec;fbToggle(c,as,sec,fbOpts(c,as,sec)[+id]);return}
+ if(a=='fbother'){if(!needSel())return;const as=D.asm.find(x=>x.id==st.asm),lab=FBSEC[as.kind].find(x=>x[0]==el.dataset.sec)[1];
+  dialog(`<h2>${lab}: note</h2><label for="fbtx">For ${st.sel.size} selected. It will also appear as a tappable option for this assessment.</label><input id="fbtx" maxlength="80"><div class="acts"><button data-a="close">Cancel</button><button class="pri" data-a="fbotherok" data-id="${el.dataset.sec}">Add</button></div>`);setTimeout(()=>$('fbtx').focus(),50);return}
+ if(a=='fbotherok'){const t=$('fbtx').value.trim();if(!t)return;closeDlg();fbToggle(c,D.asm.find(x=>x.id==st.asm),id,t);return}
+ if(a=='other'){if(!needSel())return;dialog(`<h2>Other result</h2><label for="otx">What to record (for ${st.sel.size} selected)</label><input id="otx" maxlength="40" placeholder="e.g. Incomplete, Modified, Exempt"><div class="acts"><button data-a="close">Cancel</button><button class="pri" data-a="otherok">Save</button></div>`);setTimeout(()=>$('otx').focus(),50);return}
+ if(a=='otherok'){const t=$('otx').value.trim();if(!t)return;const as=D.asm.find(x=>x.id==st.asm),ids=selected();closeDlg();commit(()=>{ids.forEach(s=>as.res[s]='O:'+t);st.sel.clear()},t+': '+ids.length);return}
+ if(a=='newprac'||a=='newasm'){const isA=a=='newasm';dialog(`<h2>New ${isA?'assessment':'work check'}</h2><p class="note" style="color:var(--mute)">For ${esc(c.name)}, ${nice(st.date,1)} (change the date at the top first if needed).</p>
+  ${isA?`<div class="seg" id="kind"><button class="on" data-a="kind" data-id="mine">Teacher assessment</button><button data-a="kind" data-id="self">Self-assessment</button></div>`
+  :`<label for="ntitle">What are you checking?</label><div class="seg" style="margin-bottom:8px"><button class="on" data-a="kind" data-t="Practice">Practice</button><button data-a="kind" data-t="Notes">Notes</button></div><input id="ntitle" maxlength="40" value="Practice">`}
+  <div class="acts"><button data-a="close">Cancel</button><button class="pri" data-a="${a}ok">Create</button></div>`);return}
+ if(a=='kind'){[...el.parentNode.children].forEach(b=>b.classList.toggle('on',b==el));if(el.dataset.t)$('ntitle').value=el.dataset.t;return}
+ if(a=='newasmok'){const kind=document.querySelector('#kind .on').dataset.id,x={id:uid(),cid:c.id,kind,date:st.date,res:{}};closeDlg();commit(()=>{D.asm.push(x);st.asm=x.id},'Created '+KIND[kind]);return}
+ if(a=='newpracok'){const title=$('ntitle').value.trim()||'Practice',x={id:uid(),cid:c.id,date:st.date,title,res:{}};closeDlg();commit(()=>{D.prac.push(x);st.prac=x.id},'Created '+title+' check');return}
+ if(a=='close'){closeDlg();return}
+ if(a=='back'){$('page').hidden=true;return}
+ MANAGE[a]&&MANAGE[a](id,el);
+}
+
+/* ---------- student page ---------- */
+function stats(c,s){
+ const att={};for(const [day,m] of Object.entries(D.att[c.id]||{})){const v=m[s.id];if(!v)continue;const k=day.slice(0,7);(att[k]||(att[k]={L:[],E:[],X:[],U:[]}))[v].push(day)}
+ const obs=c.crit.map(cr=>({label:cr.label,p:0,n:0}));for(const o of Object.values(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id){const i=c.crit.findIndex(cr=>cr.id==x.c);if(i>=0)x.v>0?obs[i].p++:obs[i].n++}
+ const prac=D.prac.filter(p=>p.cid==c.id).sort((a,b)=>a.date<b.date?-1:1).map(p=>({p,r:p.res[s.id]}));
+ const asm=D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?-1:1);
+ return{att,obs,prac,asm};
+}
+function suggest(c,s,S){
+ const parts=[],why=[];
+ const mine=S.asm.filter(a=>a.kind=='mine'&&LNUM[a.res[s.id]]!=null).map(a=>a.res[s.id]);
+ if(mine.length){const v=mine.reduce((t,x)=>t+LNUM[x],0)/mine.length;parts.push([v,WEIGHTS.asm]);why.push(`Teacher assessments: average ${nearest(v)} (${mine.slice(-4).join(', ')})`)}
+ const pr=S.prac.filter(x=>!x.r||x.r.t=='P');const abs=S.prac.filter(x=>x.r&&x.r.t=='A').length;
+ if(pr.length){const avg=pr.reduce((t,x)=>t+(x.r?x.r.p:100),0)/pr.length;parts.push([Math.max(.3,Math.min(4.33,1+(avg-50)/10)),WEIGHTS.prac]);why.push(`Work checks: average ${Math.round(avg)}% over ${pr.length} check${pr.length==1?'':'s'}${abs?` (${abs} absent, not counted)`:''}`)}
+ const P=S.obs.reduce((t,o)=>t+o.p,0),N=S.obs.reduce((t,o)=>t+o.n,0);
+ if(P+N){parts.push([2.5+1.5*(P-N)/(P+N),WEIGHTS.obs]);const best=[...S.obs].sort((a,b)=>b.p-a.p)[0],worst=[...S.obs].sort((a,b)=>b.n-a.n)[0];
+  why.push(`Observations: ${P} positive, ${N} concern${N==1?'':'s'}${best.p?`; most often strong in ${best.label}`:''}${worst.n?`; most concerns: ${worst.label}`:''}`)}
+ const cnt={L:0,E:0,X:0,U:0};for(const m of Object.values(S.att))for(const k in cnt)cnt[k]+=m[k].length;
+ parts.push([Math.max(.3,4.33-.2*cnt.L-.35*cnt.X-.5*cnt.U),WEIGHTS.att]);
+ why.push(`Attendance: ${cnt.L} late, ${cnt.X} explained, ${cnt.U} unexplained${cnt.E?` (${cnt.E} excused, not counted)`:''}`);
+ const w=parts.reduce((t,p)=>t+p[1],0),v=parts.reduce((t,p)=>t+p[0]*p[1],0)/w;
+ return{lvl:nearest(v),why,enough:mine.length||pr.length||P+N};
+}
+function nearest(v){let b='R',d=9;for(const l of LEVELS){const x=Math.abs(LNUM[l]-v);if(x<d){d=x;b=l}}return b}
+function openStudent(id){
+ const c=cls(),s=stuById(id),S=stats(c,s),g=suggest(c,s,S);
+ const months=Object.keys(S.att).sort();
+ const maxO=Math.max(1,...S.obs.map(o=>Math.max(o.p,o.n)));
+ const prc=S.prac.map(({p,r})=>`<tr><td>${short(p.date)}</td><td>${esc(p.title)}</td><td class="n">${!r?'Done':r.t=='A'?'Absent':r.t=='F'?'Waiting for update':r.p+'%'+(r.auto?' (no update)':r.second?' (2nd forgot)':'')}</td></tr>`).join('');
+ const rows=S.asm.map(a=>{const v=a.res[s.id],f=(a.fb||{})[s.id];
+  const fl=f?FBSEC[a.kind].filter(([k])=>f[k].length).map(([k,l])=>`<b>${l}:</b> ${esc(f[k].join(', '))}`).join('<br>'):'';
+  return`<tr><td>${short(a.date)}</td><td class="n">${a.kind=='self'?esc(lvText(v))||'–':''}</td><td class="n"><b>${a.kind=='mine'?esc(lvText(v))||'–':''}</b></td></tr>${fl?`<tr><td></td><td colspan="2" class="fbline">${a.kind=='self'?'Student':'Teacher'}. ${fl}</td></tr>`:''}`}).join('');
+ $('page').innerHTML=`<div class="phead"><button data-a="back">&#8249; Back</button><h1>${esc(s.first+' '+s.last)}</h1><span style="color:var(--mute)">${esc(c.name)}</span></div>
+ <div class="pgrid">
+  <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}<small>suggested participation</small></div><div><ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
+   <div class="how">A suggestion only. Weights: teacher assessments ${WEIGHTS.asm}%, work checks ${WEIGHTS.prac}%, observations ${WEIGHTS.obs}%, attendance ${WEIGHTS.att}%. Self-assessments and excused absences are not counted.</div></div></section>
+  <section class="card"><h2>Attendance by month</h2>${months.length?`<div class="scroll"><table><thead><tr><th>Month</th><th class="n">Late</th><th class="n">Excused</th><th class="n">Explained</th><th class="n">Unexpl.</th></tr></thead><tbody>
+   ${months.map(k=>{const m=S.att[k];const dates=Object.entries(ATT).flatMap(([x,l])=>m[x].sort().map(d=>short(d)+' '+l.toLowerCase())).join(', ');return`<tr><td>${monthName(k)}</td>${['L','E','X','U'].map(x=>`<td class="n">${m[x].length||''}</td>`).join('')}</tr><tr><td colspan="5" class="dates">${esc(dates)}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Present every day so far.</p>'}</section>
+  <section class="card"><h2>Observations</h2>${S.obs.map(o=>`<div class="ob"><span>${esc(o.label)}</span><span class="meter" style="color:var(--good)"><i style="width:${o.p/maxO*80}%;background:var(--good)"></i>${o.p?'+'+o.p:''}</span><span class="meter" style="color:var(--warn)"><i style="width:${o.n/maxO*80}%;background:var(--warn)"></i>${o.n?'−'+o.n:''}</span></div>`).join('')}</section>
+  <section class="card"><h2>Work checks</h2>${prc?`<div class="scroll"><table><tbody>${prc}</tbody></table></div>`:'<p class="empty">No checks yet.</p>'}</section>
+  <section class="card"><h2>Assessments</h2>${rows?`<div class="scroll"><table><thead><tr><th>Date</th><th class="n">Self</th><th class="n">Teacher</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="empty">No assessments yet.</p>'}</section>
+ </div>`;
+ $('page').hidden=false;$('page').scrollTop=0;
+}
+
+/* ---------- dialogs and manage ---------- */
+function dialog(h){$('dlg').innerHTML=h;$('modal').hidden=false}
+function closeDlg(){$('modal').hidden=true}
+let delArm=null;
+let lastBackup=0;
+const backupDue=()=>D.classes.some(c=>!c.sample)&&(!lastBackup||Date.now()-lastBackup>14*864e5);
+async function saveFile(name,text,type){
+ const file=new File([text],name,{type});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return true}catch(e){if(e&&e.name=='AbortError')return false}}
+ try{const u=URL.createObjectURL(file);const l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}catch(e){return false}}
+function manageView(){const c=cls();
+ dialog(`<h2>Manage</h2>
+ <h3>Backup</h3>
+ <p class="note" style="color:var(--mute);margin:0 0 8px">Your records are saved on this iPad automatically. A backup is a copy in Files (iCloud Drive), in case the iPad is lost, reset or the app is removed. Last backup: <b style="color:var(--ink)">${lastBackup?nice(ds(new Date(lastBackup)),1):'never'}</b>.</p>
+ <div class="row" style="flex-wrap:wrap"><button class="pri" data-a="backup">Back up to Files</button><button data-a="restorepick">Restore from a backup file</button></div>
+ <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mute)">Daily copies kept on this iPad</summary><div id="snaps" class="note">Loading&hellip;</div></details>
+ <h3>Classes</h3>${D.classes.map(x=>`<div class="li"><span>${esc(x.name)}${x.arch?' <small style="color:var(--mute)">(archived)</small>':''}</span>
+  ${x.arch?`<button data-a="mopen" data-id="${x.id}">Open</button><button data-a="march" data-id="${x.id}">Restore</button>`:`<button data-a="mren" data-id="${x.id}">Rename</button><button data-a="march" data-id="${x.id}">Archive</button>`}
+  <button class="danger" data-a="mdel" data-id="${x.id}">${delArm==x.id?'Tap again to delete':'Delete'}</button></div>`).join('')||'<p class="empty">No classes.</p>'}
+ <div class="row" style="margin-top:8px"><input id="ncls" placeholder="New class name"><button class="pri" data-a="madd">Add class</button></div>
+ ${c?`<h3>Students in ${esc(c.name)} (${c.students.length})</h3>
+ <label for="paste">Paste a class list: one student per line, &ldquo;First Last&rdquo; or &ldquo;Last, First&rdquo;</label><textarea id="paste"></textarea>
+ <div class="acts" style="margin-top:6px"><button class="pri" data-a="mpaste">Add students</button></div>
+ <div>${sorted(c).map(s=>`<div class="li"><span>${esc(s.first+' '+s.last)}</span><button data-a="mrm" data-id="${s.id}">Remove</button></div>`).join('')}</div>
+ <h3>Observations for ${esc(c.name)}</h3>${c.crit.map(cr=>`<div class="li"><span>${esc(cr.label)}</span><button data-a="mcrm" data-id="${cr.id}">Remove</button></div>`).join('')}
+ <div class="row" style="margin-top:8px"><input id="ncrit" maxlength="40" placeholder="e.g. Asked a question"><button data-a="mcadd">Add</button></div>
+ <h3>CSV export for ${esc(c.name)}</h3><div class="row"><button data-a="csv" data-id="all">Everything</button><button data-a="csv" data-id="month">Monthly attendance</button></div><div id="csvout"></div>`:''}
+ ${D.classes.some(x=>x.sample)?'<h3>Practice classes</h3><button class="danger" data-a="mclear">Delete all practice classes</button>':''}
+ <div class="acts"><button class="pri" data-a="close">Done</button></div>`);
+ kvKeys().then(keys=>{const s=keys.filter(k=>String(k).startsWith('snap-')).sort().reverse(),el=$('snaps');if(!el)return;
+  el.innerHTML=s.length?'One copy is kept for each day you open the app (last 14).'+s.map(k=>`<div class="li"><span>${nice(k.slice(5),1)}</span><button data-a="snap" data-id="${esc(k)}">Restore this day</button></div>`).join(''):'None yet. One is made each day you open the app.'}).catch(()=>{const el=$('snaps');if(el)el.textContent='Not available.'})}
+function confirmReplace(d,label){const n=(d.classes||[]).length;
+ dialog(`<h2>Replace everything?</h2><p>This replaces all classes and records on this iPad with ${esc(label)} (${n} class${n==1?'':'es'}). You can tap Undo right after if it was a mistake.</p><div class="acts"><button data-a="manage2">Cancel</button><button class="pri danger" style="background:var(--bad);border-color:var(--bad);color:#fff" data-a="replaceok">Replace</button></div>`);
+ pendingReplace=d}
+let pendingReplace=null;
+const MANAGE={
+ madd(){const n=$('ncls').value.trim();if(!n)return;const x={id:uid(),name:n,arch:false,students:[],crit:CRIT.map(l=>({id:uid(),label:l}))};commit(()=>{D.classes.push(x);D.att[x.id]={};D.obs[x.id]={};st.cls=x.id});manageView()},
+ mren(id){const x=D.classes.find(c=>c.id==id);dialog(`<h2>Rename class</h2><input id="rn" value="${esc(x.name)}"><div class="acts"><button data-a="manage2">Cancel</button><button class="pri" data-a="mrenok" data-id="${id}">Save</button></div>`)},
+ mrenok(id){const n=$('rn').value.trim();if(n)commit(()=>{D.classes.find(c=>c.id==id).name=n});manageView()},
+ manage2(){manageView()},
+ march(id){const x=D.classes.find(c=>c.id==id);commit(()=>{x.arch=!x.arch;if(x.arch&&st.cls==id)st.cls=(D.classes.find(c=>!c.arch)||{}).id},x.arch?'Archived':'Restored');manageView()},
+ mopen(id){st.cls=id;st.sel.clear();closeDlg();render()},
+ mdel(id){if(delArm!=id){delArm=id;manageView();setTimeout(()=>{if(delArm==id){delArm=null;if(!$('modal').hidden)manageView()}},3000);return}
+  delArm=null;commit(()=>removeClass(id),'Class deleted (Undo is still possible)');manageView()},
+ backup(){const name='ClassLog-backup-'+today()+'.json',text=JSON.stringify({app:'classlog',saved:new Date().toISOString(),data:D});
+  saveFile(name,text,'application/json').then(ok=>{if(ok){lastBackup=Date.now();kvSet('lastBackup',lastBackup).catch(()=>{});try{localStorage.setItem(KEY+'.backup',String(lastBackup))}catch(e){}toast('Backup made');render();if(!$('modal').hidden)manageView()}})},
+ restorepick(){$('restoreFile').value='';$('restoreFile').click()},
+ snap(k){kvGet(k).then(t=>{try{confirmReplace(JSON.parse(t),'the copy from '+nice(k.slice(5),1))}catch(e){toast('That copy could not be read')}})},
+ replaceok(){const d=pendingReplace;pendingReplace=null;if(!d)return;commit(()=>{D=migrate(d);st.cls=(D.classes.find(c=>!c.arch)||{}).id;st.sel.clear()},'Restored');closeDlg()},
+ mpaste(){const c=cls(),lines=$('paste').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return;
+  commit(()=>{for(const l of lines){let f,la;if(l.includes(',')){[la,f]=l.split(',').map(x=>x.trim())}else{const p=l.split(/\s+/);f=p.shift();la=p.join(' ')}c.students.push({id:uid(),first:f||la,last:f?la:''})}},'Added '+lines.length+' students');manageView()},
+ mrm(id){const c=cls();commit(()=>{c.students=c.students.filter(s=>s.id!=id)},'Removed');manageView()},
+ mcrm(id){const c=cls();commit(()=>{c.crit=c.crit.filter(x=>x.id!=id)});manageView()},
+ mcadd(){const n=$('ncrit').value.trim();if(!n)return;commit(()=>{cls().crit.push({id:uid(),label:n})});manageView()},
+ loadsample(){commit(()=>{addSample();st.cls=(D.classes.find(c=>c.sample)||{}).id},'Practice classes added');if(!$('modal').hidden)closeDlg()},
+ mclear(){commit(()=>{D.classes.filter(c=>c.sample).map(c=>c.id).forEach(removeClass)},'Practice classes deleted');manageView()},
+ csv(kind){const c=cls(),q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},name=s=>s?s.last+', '+s.first:'';
+  let rows;
+  if(kind=='month'){rows=[['Student','Month','Late','Excused','Explained','Unexplained']];for(const s of sorted(c)){const S=stats(c,s);for(const k of Object.keys(S.att).sort())rows.push([name(s),k,...['L','E','X','U'].map(x=>S.att[k][x].length)])}}
+  else{rows=[['Type','Date','Student','Item','Result']];
+   for(const [d,m] of Object.entries(D.att[c.id]||{}))for(const [sid,v] of Object.entries(m))rows.push(['Attendance',d,name(stuById(sid)),'',ATT[v]]);
+   for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)rows.push(['Observation',d,name(stuById(x.s)),(c.crit.find(cr=>cr.id==x.c)||{}).label,x.v>0?'+':'-']);
+   for(const p of D.prac.filter(p=>p.cid==c.id))for(const s of c.students){const r=p.res[s.id];rows.push(['Work check',p.date,name(s),p.title,!r?'Done':r.t=='A'?'A':r.t=='F'?'Waiting':r.p+'%'])}
+   for(const a of D.asm.filter(a=>a.cid==c.id)){for(const [sid,v] of Object.entries(a.res))rows.push([KIND[a.kind],a.date,name(stuById(sid)),'Level',lvText(v)]);
+    for(const [sid,f] of Object.entries(a.fb||{}))for(const [k,l] of FBSEC[a.kind])for(const t of f[k])rows.push([KIND[a.kind],a.date,name(stuById(sid)),l,t])}
+   rows=[rows[0],...rows.slice(1).sort((x,y)=>x[1]<y[1]?-1:x[1]>y[1]?1:0)]}
+  const text=rows.map(r=>r.map(q).join(',')).join('\n'),fn=c.name.replace(/[^\w-]+/g,'-')+'-'+(kind=='month'?'attendance':'log')+'-'+today()+'.csv';
+  saveFile(fn,text,'text/csv').then(ok=>{if(ok)toast('CSV ready')})}
+};
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;if(el.dataset.a=='manage'){manageView();return}act(el.dataset.a,el.dataset.id,el)});
+document.addEventListener('change',e=>{if(e.target.id=='pracSel'){st.prac=e.target.value;st.sel.clear();render()}if(e.target.id=='asmSel'){st.asm=e.target.value;st.sel.clear();render()}if(e.target.id=='day'&&e.target.value){st.date=e.target.value;st.sel.clear();render()}});
+$('manage').dataset.a='manage';
+$('prev').onclick=()=>{st.date=addDays(st.date,-1);render()};
+$('next').onclick=()=>{st.date=addDays(st.date,1);render()};
+$('undo').onclick=()=>{if(!undoStack.length)return;D=JSON.parse(undoStack.pop());if(!D.classes.some(c=>c.id==st.cls))st.cls=(D.classes.find(c=>!c.arch)||{}).id;save();render();if(!$('modal').hidden)manageView();toast('Undone')};
+$('modal').addEventListener('click',e=>{if(e.target.id=='modal')closeDlg()});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){closeDlg();$('page').hidden=true}if(e.key=='Enter'&&e.target.id=='otx')act('otherok')});
+
+$('restoreFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+ f.text().then(t=>{let j;try{j=JSON.parse(t)}catch(x){toast('That file is not a Class Log backup');return}
+  const d=j&&j.app=='classlog'&&j.data?j.data:j;if(!d||!Array.isArray(d.classes)){toast('That file is not a Class Log backup');return}
+  confirmReplace(d,'the backup from '+(j.saved?nice(ds(new Date(j.saved)),1):f.name))})});
+
+async function start(){
+ D=migrate(await load());
+ try{lastBackup=+(await kvGet('lastBackup'))||0}catch(e){}
+ if(!lastBackup){try{lastBackup=+localStorage.getItem(KEY+'.backup')||0}catch(e){}}
+ autoZero();save();dailySnapshot();
+ st={cls:(D.classes.find(c=>!c.arch)||{}).id,mode:'att',date:today(),sel:new Set(),prac:null,asm:null,asmView:'level'};
+ render();
+ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+ let day=today();
+ setInterval(()=>{const before=JSON.stringify(D.prac);autoZero();if(JSON.stringify(D.prac)!=before){save();render()}
+  if(today()!=day){if(st.date==day)st.date=today();day=today();dailySnapshot();render()}},60000);
+}
+start();
+
+/* ---------- offline support and updates ---------- */
+if('serviceWorker' in navigator&&location.protocol!='file:'){
+ navigator.serviceWorker.register('sw.js').then(reg=>{
+  const ask=w=>{const b=$('update');b.hidden=false;b.onclick=()=>{w.postMessage('skip')}};
+  if(reg.waiting&&navigator.serviceWorker.controller)ask(reg.waiting);
+  reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state=='installed'&&navigator.serviceWorker.controller)ask(w)})});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})});
+ }).catch(()=>{});
+ let reloading=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload()}});
+}
+}
+</script>
+</body>
+</html>
