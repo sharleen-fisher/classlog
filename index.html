@@ -206,7 +206,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-10j';
+const APP_VERSION='2026-12-10l';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
@@ -218,7 +218,7 @@ const LNUM={'4+':4.33,'4':4,'4-':3.67,'3+':3.33,'3':3,'3-':2.67,'2+':2.33,'2':2,
 const ATT={L:'Late',E:'Excused',X:'Explained',U:'Unexplained'};
 const MODES=[['att','Attendance'],['obs','Participation'],['prac','Work check'],['asm','Assessment'],['stu','Students']];
 const KIND={mine:'Teacher assessment',self:'Self-assessment'};
-const WEIGHTS={asm:35,obs:30,prac:20,att:15};
+const WEIGHTS={obs:40,asm:30,prac:15,att:15};   // observations count most (Dec 2026)
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -564,23 +564,32 @@ function suggest(c,s,S){
  let trend=null;if(rec.enough&&all.enough){const d=rec.pct-all.pct;trend={rec:rec.pct,all:all.pct,dir:d>=3?'up':d<=-3?'down':'steady'}}
  return{lvl:nearest(g.v),pct:g.pct,parts:g.parts,why,W,trend,enough:g.enough};
 }
-// "What to work on next": the parts with the most room to grow (by weight), plus the latest teacher and student feedback
+// "What to work on next". Below IDEAL% there is always at least one direction; "Keep it up" only at IDEAL% and above.
+// Order: amber concerns, the row they show least (green), work checks (only under 70% achievement), attendance. Max 3.
+// Never teacher assessments; attendance never counts excused.
+const IDEAL=95;
+// short "how to" tips for the built-in rows; other rows get "Show this more often"
+const TIPS={'Listening and focus':'Listen closely and stay focused during the lesson','Contributes during lesson':'Share ideas and answers more often during the lesson',
+ 'Asks questions':'Ask a question when something is unclear','Takes part in activity':'Join in fully with the class activity','Challenges self':'Try the harder questions or extensions',
+ 'Helps others':'Offer help to classmates','Positive class culture':'Encourage others and keep the class positive','Completes practice':'Finish the practice work'};
 function nextSteps(c,s,g){
- const out=[],p=g.parts,from=addDays(today(),-RECENT);
- // Only things a student can act on: observations, work checks (not when achievement is 70%+, the provincial standard),
- // and attendance (lates, explained and unexplained absences in the last 4 weeks; never excused). Never teacher assessments.
- const kinds=['obs','att'];if(s.ach==null||s.ach<70)kinds.push('prac');
- const gaps=kinds.filter(k=>p[k]!=null&&p[k]<3.67).map(k=>[k,(4.33-p[k])*g.W[k]]).sort((a,b)=>b[1]-a[1]);
- let added=0;
- for(const [k] of gaps){if(added>=2)break;const n0=out.length;
-  if(k=='obs'){const cnt={},last={};for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id&&x.v<0){cnt[x.c]=(cnt[x.c]||0)+ageW(d);if(!last[x.c]||d>last[x.c])last[x.c]=d}
-   const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],cr=c.crit.find(x=>x.id==top);
-   if(cr){const n=Object.values(D.obs[c.id]).flat().filter(x=>x.s==s.id&&x.c==top&&x.v<0).length;out.push([cr.label,`${n} concern${n==1?'':'s'} noted, latest ${short(last[top])}`])}}
-  if(k=='prac')out.push(['Completes practice',`work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`]);
-  if(k=='att'){const n={L:0,X:0,U:0};for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from&&n[m[s.id]]!=null)n[m[s.id]]++;
-   const parts=[n.L?n.L+' late':'',n.X?n.X+' explained absence'+(n.X==1?'':'s'):'',n.U?n.U+' unexplained absence'+(n.U==1?'':'s'):''].filter(Boolean);
-   if(parts.length)out.push(['Attendance',parts.join(', ')+' in the last 4 weeks'])}
-  if(out.length>n0)added++}
+ const out=[],p=g.parts,from=addDays(today(),-RECENT),below=g.pct<IDEAL,MAX=3;
+ const rows=c.crit.map(cr=>({cr,p:0,n:0,nw:0,last:null}));
+ for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id){const r=rows.find(r=>r.cr.id==x.c);if(!r)continue;
+  if(x.v>0)r.p++;else{r.n++;r.nw+=ageW(d);if(!r.last||d>r.last)r.last=d}}
+ // 1. most frequent amber concern (recent ones weigh more)
+ const worst=[...rows].filter(r=>r.n).sort((a,b)=>b.nw-a.nw)[0];
+ if(worst)out.push([worst.cr.label,`${TIPS[worst.cr.label]||'Work on this'}. ${worst.n} concern${worst.n==1?'':'s'} noted, latest ${short(worst.last)}`]);
+ // 2. below the ideal: the row they show least (never noted, or far fewer greens than their strongest)
+ if(below){const best=[...rows].sort((a,b)=>b.p-a.p)[0];
+  const grow=rows.filter(r=>r!==worst&&r!==best).sort((a,b)=>a.p-b.p)[0]||rows.find(r=>r!==worst);
+  if(grow)out.push([grow.cr.label,`${TIPS[grow.cr.label]||'Show this more often'}. ${grow.p?'+'+grow.p+' so far':'Not noted yet'}${best&&best.p>grow.p?` (compared with +${best.p} for ${best.cr.label})`:''}`])}
+ // 3. work checks, only while achievement is under 70% (the provincial standard)
+ if(below&&(s.ach==null||s.ach<70)&&p.pracAvg!=null&&p.pracAvg<85&&out.length<MAX)out.push(['Completes practice',`${TIPS['Completes practice']}. Work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`]);
+ // 4. attendance in the last 4 weeks (lates, explained, unexplained)
+ const n={L:0,X:0,U:0};for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from&&n[m[s.id]]!=null)n[m[s.id]]++;
+ const ap=[n.L?n.L+' late':'',n.X?n.X+' explained absence'+(n.X==1?'':'s'):'',n.U?n.U+' unexplained absence'+(n.U==1?'':'s'):''].filter(Boolean);
+ if(ap.length&&out.length<MAX)out.push(['Attendance','Be in class and on time. '+ap.join(', ')+' in the last 4 weeks']);
  const latest=kind=>D.asm.filter(a=>a.cid==c.id&&a.kind==kind&&a.fb&&a.fb[s.id]&&a.fb[s.id].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
  const t=latest('mine'),m=latest('self');
  if(t)out.push(['Teacher feedback',`needs to work on ${t.fb[s.id].b.join(', ')} (${short(t.date)})`]);
@@ -607,8 +616,8 @@ function openStudent(id){
   <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}${g.enough?`<span class="pct">${g.pct}%</span>`:''}<small>suggested participation</small></div><div>
    ${g.trend?`<div class="trend ${g.trend.dir}">${{up:'&#8593; Trending up',down:'&#8595; Trending down',steady:'&#8594; Steady'}[g.trend.dir]}<span>Last 4 weeks <b>${g.trend.rec}%</b> · Whole course <b>${g.trend.all}%</b></span></div>`:''}
    <ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
-   <div class="how">A suggestion only. Weights: teacher assessments ${g.W.asm}%, observations ${g.W.obs}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
-   ${g.enough?`<div class="next"><b>What to work on next</b>${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:'<p>Keep it up: strong in every area so far.</p>'}</div>`:''}
+   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
+   ${g.enough?`<div class="next"><b>What to work on next</b>${g.pct>=IDEAL?`<p>Keep it up: participation is at ${g.pct}%.</p>`:''}${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:''}</div>`:''}
    <div class="ach"><span>Current achievement</span><b>${s.ach!=null?s.ach+'%':'–'}</b>${s.achDate?`<small>updated ${short(s.achDate)}</small>`:''}<button data-a="achedit" data-id="${s.id}">${s.ach!=null?'Change':'Set'}</button></div></div></section>
   ${fl?`<section class="card flagbox">${FLAG_SVG}<span>Needs support: work checks average ${fl.avg}% and achievement is ${s.ach}%.</span></section>`:''}
   ${ar?`<section class="card flagbox">${FLAG_SVG}<span>${runText(ar)}.</span></section>`:''}
