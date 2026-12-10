@@ -119,6 +119,9 @@ input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:
 .next{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg)}
 .work.wide .panel h3.fbh{margin:8px 0 4px}.work.wide .panel{padding-bottom:14px}
 .goalnote{color:var(--ink);margin:0 0 4px}.goalnote small{color:var(--mute);font-size:12px}
+.chip.fb.sug{border:2px dashed var(--sel);color:var(--sel);font-weight:700}
+.chip.fb.sug.on{color:inherit}
+.sugkey{font-weight:400;font-size:12px;color:var(--sel);margin-left:6px}
 .chip.goalb{font-weight:700;min-height:32px}
 .goalnote small b{color:var(--ink)}
 .next ul{margin:4px 0 0;padding-left:20px}.next .ev{color:var(--mute);font-size:13px;line-height:1.5;display:inline-block;margin-top:2px}.next p{margin:4px 0 0}
@@ -206,7 +209,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-10l';
+const APP_VERSION='2026-12-10m';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
@@ -219,6 +222,12 @@ const ATT={L:'Late',E:'Excused',X:'Explained',U:'Unexplained'};
 const MODES=[['att','Attendance'],['obs','Participation'],['prac','Work check'],['asm','Assessment'],['stu','Students']];
 const KIND={mine:'Teacher assessment',self:'Self-assessment'};
 const WEIGHTS={obs:40,asm:30,prac:15,att:15};   // observations count most (Dec 2026)
+// How important each observation row is (LJ's order). Rows you add yourself count 1.5.
+const IMP={'Listening and focus':3,'Takes part in activity':3,'Asks questions':2.5,'Challenges self':2,'Positive class culture':1.5,'Contributes during lesson':1.25,'Helps others':1};
+const imp=label=>IMP[label]||1.5;
+const NO_SUGGEST=['Positive class culture'];   // counts in the mark, but never suggested to students (personality-based)
+const SOLID=80;                                // "Helps others" only suggested/expected once achievement is this high
+const helpsOk=(label,s)=>label!='Helps others'||(s.ach!=null&&s.ach>=SOLID);
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -447,8 +456,11 @@ function fbPanel(c,a){
    else h+=`<p class="note goalnote"><b>Goals:</b> ${goals.length} of ${ids.length} selected have one; each is marked against their own latest goal.</p>`;
    h+=`<div class="chips fbc">${Object.entries(GOAL).map(([k,l])=>`<button class="chip goalb" data-a="goal" data-id="${k}">${l}</button>`).join('')}</div>`}
   else if(ids.length==1)h+=`<p class="note">No self-assessment goal recorded yet.</p>`}
- for(const [sec,lab] of FBSEC[a.kind]){const opts=fbOpts(c,a,sec);
-  h+=`<h3 class="fbh">${lab}</h3><div class="chips fbc">${opts.map((t,i)=>`<button class="chip fb${on(sec,t)?' on '+sec:''}" data-a="fb" data-sec="${sec}" data-id="${i}">${esc(t)}</button>`).join('')}<button class="chip fb more" data-a="fbother" data-sec="${sec}">+ Note&hellip;</button></div>`}
+ // app suggestions ("What to work on next") for one selected student, shown as dashed chips under "Needs to work on"
+ let sug=new Set();
+ if(a.kind=='mine'&&ids.length==1){const s=stuById(ids[0]),g=suggest(c,s,stats(c,s));if(g.enough)sug=new Set(nextSteps(c,s,g).filter(x=>x[3]).map(x=>x[0]))}
+ for(const [sec,lab] of FBSEC[a.kind]){const opts=fbOpts(c,a,sec),hint=sec=='b'&&sug.size;
+  h+=`<h3 class="fbh">${lab}${hint?' <small class="sugkey">dashed = app suggestion</small>':''}</h3><div class="chips fbc">${opts.map((t,i)=>`<button class="chip fb${on(sec,t)?' on '+sec:''}${sec=='b'&&sug.has(t)?' sug':''}" data-a="fb" data-sec="${sec}" data-id="${i}">${esc(t)}</button>`).join('')}<button class="chip fb more" data-a="fbother" data-sec="${sec}">+ Note&hellip;</button></div>`}
  return h;
 }
 function fbToggle(c,a,sec,t){const ids=selected();if(!ids.length){toast('Tap one or more names first');return}
@@ -542,8 +554,14 @@ function score(c,s,mode){
  if(n)p.asm=t/n;
  t=0;n=0;for(const x of D.prac)if(x.cid==c.id){const r=x.res[s.id];if(r&&r.t!='P')continue;const w=wt(x.date);t+=w*(r?r.p:100);n+=w}
  if(n){p.pracAvg=t/n;p.prac=Math.max(.3,Math.min(4.33,1+(t/n-50)/10))}
- let P=0,N=0;for(const [d,o] of Object.entries(D.obs[c.id]||{})){const w=wt(d);if(w)for(const x of o)if(x.s==s.id)x.v>0?P+=w:N+=w}
- if(P+N)p.obs=2.5+1.83*(P-N)/(P+N);
+ // Observations: (a) green vs amber balance, each mark weighted by the row's importance (75%);
+ // (b) range: share of rows (by importance) with at least one green (25%). Helps others only expected at SOLID achievement.
+ const impOf={};for(const cr of c.crit)impOf[cr.id]=imp(cr.label);
+ let P=0,N=0;const green={};
+ for(const [d,o] of Object.entries(D.obs[c.id]||{})){const w=wt(d);if(w)for(const x of o)if(x.s==s.id&&impOf[x.c]!=null){if(x.v>0){P+=w*impOf[x.c];green[x.c]=1}else N+=w*impOf[x.c]}}
+ if(P+N){const rowsIn=c.crit.filter(cr=>helpsOk(cr.label,s)),tot=rowsIn.reduce((a,cr)=>a+imp(cr.label),0),
+   cov=tot?rowsIn.reduce((a,cr)=>a+(green[cr.id]?imp(cr.label):0),0)/tot:1;
+  p.obs=.75*(2.5+1.83*(P-N)/(P+N))+.25*(1+3.33*cov);p.rowsShown=rowsIn.filter(cr=>green[cr.id]).length;p.rowsIn=rowsIn.length}
  let pen=0;for(const [d,m] of Object.entries(D.att[c.id]||{})){const v=m[s.id],w=wt(d);if(w&&v)pen+=w*({L:.2,X:.35,U:.5}[v]||0)}
  p.att=Math.max(.3,4.33-pen);
  const keys=['asm','prac','obs','att'].filter(k=>p[k]!=null),tw=keys.reduce((a,k)=>a+W[k],0),v=keys.reduce((a,k)=>a+p[k]*W[k],0)/tw;
@@ -560,6 +578,7 @@ function suggest(c,s,S){
  const cnt={L:0,E:0,X:0,U:0};for(const m of Object.values(S.att))for(const k in cnt)cnt[k]+=m[k].length;
  why.push(`Attendance: ${cnt.L} late, ${cnt.X} explained, ${cnt.U} unexplained${cnt.E?` (${cnt.E} excused, not counted)`:''}`);
  const g=score(c,s,'w'),rec=score(c,s,'recent'),all=score(c,s,'all');
+ if(g.parts.rowsIn){const i=why.findIndex(w=>w.startsWith('Observations'));if(i>=0)why[i]+=`; green noted in ${g.parts.rowsShown} of ${g.parts.rowsIn} rows`}
  // trend: last 4 weeks vs whole course (only when there is something recent to compare)
  let trend=null;if(rec.enough&&all.enough){const d=rec.pct-all.pct;trend={rec:rec.pct,all:all.pct,dir:d>=3?'up':d<=-3?'down':'steady'}}
  return{lvl:nearest(g.v),pct:g.pct,parts:g.parts,why,W,trend,enough:g.enough};
@@ -578,18 +597,22 @@ function nextSteps(c,s,g){
  for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id){const r=rows.find(r=>r.cr.id==x.c);if(!r)continue;
   if(x.v>0)r.p++;else{r.n++;r.nw+=ageW(d);if(!r.last||d>r.last)r.last=d}}
  // 1. most frequent amber concern (recent ones weigh more)
- const worst=[...rows].filter(r=>r.n).sort((a,b)=>b.nw-a.nw)[0];
- if(worst)out.push([worst.cr.label,`${TIPS[worst.cr.label]||'Work on this'}. ${worst.n} concern${worst.n==1?'':'s'} noted, latest ${short(worst.last)}`]);
+ // amber concern: most frequent, recent ones and important rows weigh more; never a NO_SUGGEST row
+ const worst=rows.filter(r=>r.n&&!NO_SUGGEST.includes(r.cr.label)).sort((a,b)=>b.nw*imp(b.cr.label)-a.nw*imp(a.cr.label))[0];
+ if(worst)out.push([worst.cr.label,`${TIPS[worst.cr.label]||'Work on this'}. ${worst.n} concern${worst.n==1?'':'s'} noted, latest ${short(worst.last)}`,'',true]);
  // 2. below the ideal: the row they show least (never noted, or far fewer greens than their strongest)
+ // row to show more: importance / (1 + greens), so an important row never noted comes first.
+ // Not the amber row, not NO_SUGGEST rows, and Helps others only once achievement is solid.
  if(below){const best=[...rows].sort((a,b)=>b.p-a.p)[0];
-  const grow=rows.filter(r=>r!==worst&&r!==best).sort((a,b)=>a.p-b.p)[0]||rows.find(r=>r!==worst);
-  if(grow)out.push([grow.cr.label,`${TIPS[grow.cr.label]||'Show this more often'}. ${grow.p?'+'+grow.p+' so far':'Not noted yet'}${best&&best.p>grow.p?` (compared with +${best.p} for ${best.cr.label})`:''}`])}
+  const grow=rows.filter(r=>r!==worst&&!NO_SUGGEST.includes(r.cr.label)&&helpsOk(r.cr.label,s)&&!(r===best&&r.p))
+   .sort((a,b)=>imp(b.cr.label)/(1+b.p)-imp(a.cr.label)/(1+a.p)||imp(b.cr.label)-imp(a.cr.label))[0];
+  if(grow)out.push([grow.cr.label,`${TIPS[grow.cr.label]||'Show this more often'}. ${grow.p?'+'+grow.p+' so far':'Not noted yet'}${best&&best.p>grow.p?` (compared with +${best.p} for ${best.cr.label})`:''}`,'',true])}
  // 3. work checks, only while achievement is under 70% (the provincial standard)
- if(below&&(s.ach==null||s.ach<70)&&p.pracAvg!=null&&p.pracAvg<85&&out.length<MAX)out.push(['Completes practice',`${TIPS['Completes practice']}. Work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`]);
+ if(below&&(s.ach==null||s.ach<70)&&p.pracAvg!=null&&p.pracAvg<85&&out.length<MAX)out.push(['Completes practice',`${TIPS['Completes practice']}. Work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`,'',true]);
  // 4. attendance in the last 4 weeks (lates, explained, unexplained)
  const n={L:0,X:0,U:0};for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from&&n[m[s.id]]!=null)n[m[s.id]]++;
  const ap=[n.L?n.L+' late':'',n.X?n.X+' explained absence'+(n.X==1?'':'s'):'',n.U?n.U+' unexplained absence'+(n.U==1?'':'s'):''].filter(Boolean);
- if(ap.length&&out.length<MAX)out.push(['Attendance','Be in class and on time. '+ap.join(', ')+' in the last 4 weeks']);
+ if(ap.length&&out.length<MAX)out.push(['Attendance','Be in class and on time. '+ap.join(', ')+' in the last 4 weeks','',true]);
  const latest=kind=>D.asm.filter(a=>a.cid==c.id&&a.kind==kind&&a.fb&&a.fb[s.id]&&a.fb[s.id].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
  const t=latest('mine'),m=latest('self');
  if(t)out.push(['Teacher feedback',`needs to work on ${t.fb[s.id].b.join(', ')} (${short(t.date)})`]);
@@ -616,7 +639,7 @@ function openStudent(id){
   <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}${g.enough?`<span class="pct">${g.pct}%</span>`:''}<small>suggested participation</small></div><div>
    ${g.trend?`<div class="trend ${g.trend.dir}">${{up:'&#8593; Trending up',down:'&#8595; Trending down',steady:'&#8594; Steady'}[g.trend.dir]}<span>Last 4 weeks <b>${g.trend.rec}%</b> · Whole course <b>${g.trend.all}%</b></span></div>`:''}
    <ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
-   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
+   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Observations weigh important rows more (Listening and focus, Takes part in activity, then Asks questions…) and reward showing a range of rows. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
    ${g.enough?`<div class="next"><b>What to work on next</b>${g.pct>=IDEAL?`<p>Keep it up: participation is at ${g.pct}%.</p>`:''}${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:''}</div>`:''}
    <div class="ach"><span>Current achievement</span><b>${s.ach!=null?s.ach+'%':'–'}</b>${s.achDate?`<small>updated ${short(s.achDate)}</small>`:''}<button data-a="achedit" data-id="${s.id}">${s.ach!=null?'Change':'Set'}</button></div></div></section>
   ${fl?`<section class="card flagbox">${FLAG_SVG}<span>Needs support: work checks average ${fl.avg}% and achievement is ${s.ach}%.</span></section>`:''}
