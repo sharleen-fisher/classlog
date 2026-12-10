@@ -204,7 +204,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-10h';
+const APP_VERSION='2026-12-10i';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
@@ -300,7 +300,13 @@ const sorted=c=>[...c.students].sort((a,b)=>a.first.localeCompare(b.first)||a.la
 // absent (excused, explained, unexplained) on the chosen date; late students are still in class
 const isAway=(c,sid)=>['E','X','U'].includes((D.att[c.id][st.date]||{})[sid]);
 // students shown as tiles: Participation hides the ones who are absent that day
-const shown=c=>sorted(c).filter(s=>st.mode!='obs'||!isAway(c,s.id));
+// Work check: absent students are entered as A automatically (see syncAbsent) and hidden too
+const shown=c=>{const p=st.mode=='prac'&&D.prac.find(x=>x.id==st.prac);
+ return sorted(c).filter(s=>st.mode=='obs'?!isAway(c,s.id):p?!(p.res[s.id]&&p.res[s.id].aa):true)};
+// Absent (excused/explained/unexplained) on a work check's date = "A", marked aa so it follows attendance changes
+function syncAbsent(){for(const p of D.prac){const day=(D.att[p.cid]||{})[p.date]||{},away=sid=>['E','X','U'].includes(day[sid]);
+ for(const sid in p.res)if(p.res[sid].aa&&!away(sid))delete p.res[sid];
+ for(const sid in day)if(away(sid)&&!p.res[sid])p.res[sid]={t:'A',aa:true}}}
 
 // work check average for one student (blank = 100%, waiting and absent not counted)
 function workAvg(c,sid){const rs=D.prac.filter(p=>p.cid==c.id).map(p=>p.res[sid]).filter(r=>!r||r.t=='P');
@@ -322,18 +328,18 @@ const FLAG_SVG='<span class="flg" aria-label="Flag"><svg viewBox="0 0 16 16" fil
 function autoZero(){const lim=addDays(today(),-2);for(const p of D.prac)for(const k in p.res){const r=p.res[k];if(r.t=='F'&&p.date<=lim)p.res[k]={t:'P',p:0,warned:true,auto:true}}}
 function warnedAt(cid,sid,skipId){for(const p of D.prac.filter(p=>p.cid==cid&&p.id!=skipId).sort((a,b)=>a.date<b.date?-1:1)){const r=p.res[sid];if(r&&r.warned)return p.date}return null}
 
-function commit(fn,msg){undoStack.push(JSON.stringify(D));if(undoStack.length>40)undoStack.shift();fn();save();render();if(msg)toast(msg)}
+function commit(fn,msg){undoStack.push(JSON.stringify(D));if(undoStack.length>40)undoStack.shift();fn();syncAbsent();save();render();if(msg)toast(msg)}
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
 
 /* ---------- tile contents per mode ---------- */
-function prVal(r){if(!r)return null;if(r.t=='A')return['A','t-plain'];if(r.t=='F')return['<span class="dot"></span> waiting','t-good'];return[r.p+'%'+(r.auto?' (no update)':''),r.p>=75?'t-good':r.p>=50?'t-warn':'t-bad']}
+function prVal(r){if(!r)return null;if(r.t=='A')return['A','t-plain'];if(r.t=='F')return['<span class="dot"></span> waiting','t-good'];if(r.done)return['Done','t-good'];return[r.p+'%'+(r.auto?' (no update)':''),r.p>=75?'t-good':r.p>=50?'t-warn':'t-bad']}
 function lvTag(v){if(!v)return null;if(v=='ABS')return['Absent','t-plain'];if(v=='NL')return['No level','t-plain'];if(v.startsWith('O:'))return[esc(v.slice(2)),'t-plain'];return[v,LNUM[v]>=3?'t-good':LNUM[v]>=2?'t-warn':'t-bad']}
 function lvText(v){return !v?'':v=='ABS'?'Absent':v=='NL'?'No level':v.startsWith('O:')?v.slice(2):v}
 function tileInfo(s,c){
  const m=st.mode;
  if(m=='att'){const v=(D.att[c.id][st.date]||{})[s.id],r=absRun(c,s.id);return{tag:v?[ATT[v],'t-'+v]:null,sub:r?r.days.length+' in a row':'',flag:r}}
  if(m=='obs'){const o=(D.obs[c.id][st.date]||[]).filter(x=>x.s==s.id);const p=o.filter(x=>x.v>0).length,n=o.length-p;return{sub:(p?'<b style="color:var(--good)">+'+p+'</b> ':'')+(n?'<b style="color:var(--warn)">&minus;'+n+'</b>':'')}}
- if(m=='prac'){const p=D.prac.find(x=>x.id==st.prac);if(!p)return{flag:flagged(c,s)};const w=warnedAt(c.id,s.id,p.id);return{tag:prVal(p.res[s.id]),sub:w?'warned '+short(w):'',flag:flagged(c,s)}}
+ if(m=='prac'){const p=D.prac.find(x=>x.id==st.prac);if(!p)return{flag:flagged(c,s)};const w=warnedAt(c.id,s.id);return{tag:prVal(p.res[s.id]),sub:w?'warning used '+short(w):'',flag:flagged(c,s)}}
  if(m=='stu')return{sub:s.ach!=null?'Achievement '+s.ach+'%':'',flag:flagged(c,s)||absRun(c,s.id)};
  if(m=='asm'){const a=D.asm.find(x=>x.id==st.asm);if(!a)return{};let sub='';
   if(st.asmView=='fb'){const f=(a.fb||{})[s.id],[[,la],[,lb]]=FBSEC[a.kind];sub=f&&(f.a.length||f.b.length)?[f.a.length?la+' '+f.a.length:'',f.b.length?lb.split(' ')[0]+' '+f.b.length:''].filter(Boolean).join('<br>'):'No feedback yet';
@@ -393,7 +399,7 @@ const PANELS={
   <div class="row" style="margin-top:8px"><input id="pct" type="number" inputmode="numeric" min="0" max="100" placeholder="Other %"><button data-a="prpct">Set %</button></div>
   <button class="big wide" style="width:100%;margin-top:8px;color:var(--good);border-color:var(--good)" data-a="pr" data-id="F"><span class="dot"></span> Forgot work at home (warning)</button>
   <p class="note" style="margin-top:6px">One warning per student this semester, across all work checks. A second &ldquo;forgot&rdquo; becomes 0%. Anything still waiting becomes 0% after 2 days.</p>
-  <h3>Waiting for update (${waiting.length})</h3>${waiting.length?waiting.map(([sid])=>{const s=stuById(sid);return s?`<div class="wait"><span><b>${esc(display(s,c))}</b><small>since ${short(p.date)}</small></span><input type="number" inputmode="numeric" min="0" max="100" placeholder="%" id="w_${sid}"><button data-a="wset" data-id="${sid}">Got it</button></div>`:''}).join(''):'<div class="empty">Nobody is waiting.</div>'}`;
+  <h3>Waiting for update (${waiting.length})</h3>${waiting.length?waiting.map(([sid])=>{const s=stuById(sid);return s?`<div class="wait"><span><b>${esc(display(s,c))}</b><small>since ${short(p.date)}</small></span><input type="number" inputmode="numeric" min="0" max="100" placeholder="%" id="w_${sid}"><button data-a="wset" data-id="${sid}">Got it</button><button data-a="wdone" data-id="${sid}">Done</button></div>`:''}).join(''):'<div class="empty">Nobody is waiting.</div>'}`;
   return h+supH+sampleNote()},
  asm(c){const list=D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?1:-1);const a=list.find(x=>x.id==st.asm);
   let h=`<h2>Assessment</h2><div class="row"><select id="asmSel" aria-label="Assessment">${list.map(x=>`<option value="${x.id}"${x.id==st.asm?' selected':''}>${short(x.date)} · ${KIND[x.kind]}</option>`).join('')}</select><button data-a="newasm">New</button></div>`;
@@ -465,10 +471,12 @@ function act(a,id,el){
   if(a=='prpct'){const n=Math.round(+$('pct').value);if($('pct').value===''||n<0||n>100){toast('Enter a percentage from 0 to 100');return}val=String(n)}
   const ids=selected(),zeroed=[];
   commit(()=>{ids.forEach(s=>{const old=p.res[s],keep=old&&old.warned?{warned:true}:{};
-   if(val=='')delete p.res[s];else if(val=='A')p.res[s]={t:'A',...keep};
+   // Done: blank, unless the warning was used on this check; then keep it (done = 100%) so it lasts the semester
+   if(val=='')old&&old.warned?p.res[s]={t:'P',p:100,warned:true,done:true}:delete p.res[s];else if(val=='A')p.res[s]={t:'A',...keep};
    else if(val=='F'){const w=warnedAt(c.id,s,p.id);if(w){p.res[s]={t:'P',p:0,second:true};zeroed.push(display(stuById(s),c)+' (warned '+short(w)+')')}else p.res[s]={t:'F',warned:true}}
    else p.res[s]={t:'P',p:+val,...keep}});st.sel.clear()});
   if(zeroed.length)toast('Already warned, so 0%: '+zeroed.join(', '));return}
+ if(a=='wdone'){const p=D.prac.find(x=>x.id==st.prac);commit(()=>{p.res[id]={t:'P',p:100,warned:true,done:true}},'Received: done (warning still used)');return}
  if(a=='wset'){const inp=$('w_'+id),n=Math.round(+inp.value);if(inp.value===''||n<0||n>100){toast('Enter the percentage first');inp.focus();return}const p=D.prac.find(x=>x.id==st.prac);commit(()=>{p.res[id]={t:'P',p:n,warned:true}},'Saved '+n+'%');return}
  if(a=='lv'){if(!needSel())return;const as=D.asm.find(x=>x.id==st.asm),ids=selected();commit(()=>{ids.forEach(s=>{if(id)as.res[s]=id;else delete as.res[s]});st.sel.clear()},(id?lvText(id):'Cleared')+': '+ids.length);return}
  if(a=='asmv'){st.asmView=id;render();return}
@@ -582,7 +590,7 @@ function openStudent(id){
  const c=cls(),s=stuById(id),S=stats(c,s),g=suggest(c,s,S),nx=nextSteps(c,s,g),fl=flagged(c,s),ar=absRun(c,s.id);
  const months=Object.keys(S.att).sort();
  const maxO=Math.max(1,...S.obs.map(o=>Math.max(o.p,o.n)));
- const prc=S.prac.map(({p,r})=>`<tr><td>${short(p.date)}</td><td>${esc(p.title)}</td><td class="n">${!r?'Done':r.t=='A'?'Absent':r.t=='F'?'Waiting for update':r.p+'%'+(r.auto?' (no update)':r.second?' (2nd forgot)':'')}</td></tr>`).join('');
+ const prc=S.prac.map(({p,r})=>`<tr><td>${short(p.date)}</td><td>${esc(p.title)}</td><td class="n">${!r?'Done':r.t=='A'?(r.aa?'Absent (attendance)':'Absent'):r.t=='F'?'Waiting for update':(r.done?'Done':r.p+'%')+(r.auto?' (no update)':r.second?' (2nd forgot)':'')}${r&&r.warned&&!r.second?' · warning used':''}</td></tr>`).join('');
  const rows=S.asm.map(a=>{const v=a.res[s.id],f=(a.fb||{})[s.id];
   const gr=a.kind=='self'?goalRes(a,s.id):null;
   const fl=f?FBSEC[a.kind].filter(([k])=>f[k].length).map(([k,l])=>`<b>${l}:</b> ${esc(f[k].join(', '))}${k=='b'&&gr?` &middot; ${goalResTxt(gr)}`:''}`).join('<br>'):'';
@@ -669,7 +677,7 @@ const MANAGE={
    for(const [d,m] of Object.entries(D.att[c.id]||{}))for(const [sid,v] of Object.entries(m))rows.push(['Attendance',d,name(stuById(sid)),'',ATT[v]]);
    for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)rows.push(['Observation',d,name(stuById(x.s)),(c.crit.find(cr=>cr.id==x.c)||{}).label,x.v>0?'+':'-']);
    for(const s of c.students)if(s.ach!=null)rows.push(['Achievement',s.achDate||today(),name(s),'Current mark',s.ach+'%']);
-   for(const p of D.prac.filter(p=>p.cid==c.id))for(const s of c.students){const r=p.res[s.id];rows.push(['Work check',p.date,name(s),p.title,!r?'Done':r.t=='A'?'A':r.t=='F'?'Waiting':r.p+'%'])}
+   for(const p of D.prac.filter(p=>p.cid==c.id))for(const s of c.students){const r=p.res[s.id];rows.push(['Work check',p.date,name(s),p.title,(!r||r.done?'Done':r.t=='A'?'A':r.t=='F'?'Waiting':r.p+'%')+(r&&r.warned&&!r.second?' (warning used)':'')])}
    for(const a of D.asm.filter(a=>a.cid==c.id)){for(const [sid,v] of Object.entries(a.res))rows.push([KIND[a.kind],a.date,name(stuById(sid)),'Level',lvText(v)]);
     for(const [sid,f] of Object.entries(a.fb||{}))for(const [k,l] of FBSEC[a.kind])for(const t of f[k])rows.push([KIND[a.kind],a.date,name(stuById(sid)),l,t]);
     for(const [sid,g] of Object.entries(a.gs||{}))rows.push(['Goal result',g.d,name(stuById(sid)),'Goal from '+a.date,GOAL[g.r]])}
@@ -703,7 +711,7 @@ async function start(){
  D=migrate(await load());
  try{lastBackup=+(await kvGet('lastBackup'))||0}catch(e){}
  if(!lastBackup){try{lastBackup=+localStorage.getItem(KEY+'.backup')||0}catch(e){}}
- autoZero();save();dailySnapshot();
+ autoZero();syncAbsent();save();dailySnapshot();
  st={cls:(D.classes.find(c=>!c.arch)||{}).id,mode:'att',date:today(),sel:new Set(),prac:null,asm:null,asmView:'level'};
  render();
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
