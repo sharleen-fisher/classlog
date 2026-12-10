@@ -129,7 +129,9 @@ input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:
 .flg{display:inline-flex;color:var(--bad)}
 .flg svg{width:16px;height:16px}
 .tile .flg{position:absolute;right:8px;bottom:6px}
-.tile.flagged .sub{padding-right:20px;box-sizing:border-box}
+.tile.flagged.hastag .sub{padding-right:20px;box-sizing:border-box}
+.tile.flagged:not(.hastag) .flg{top:6px;bottom:auto}
+.tile.flagged:not(.hastag) .nm{padding-right:18px;box-sizing:border-box}
 .kpshow{font-size:44px;font-weight:700;text-align:center;padding:8px;border:2px solid var(--line);border-radius:14px;margin-bottom:10px;font-variant-numeric:tabular-nums}
 .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .kp button{min-height:60px;font-size:24px;font-weight:700}
@@ -204,7 +206,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-10i';
+const APP_VERSION='2026-12-10j';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
@@ -340,7 +342,8 @@ function tileInfo(s,c){
  if(m=='att'){const v=(D.att[c.id][st.date]||{})[s.id],r=absRun(c,s.id);return{tag:v?[ATT[v],'t-'+v]:null,sub:r?r.days.length+' in a row':'',flag:r}}
  if(m=='obs'){const o=(D.obs[c.id][st.date]||[]).filter(x=>x.s==s.id);const p=o.filter(x=>x.v>0).length,n=o.length-p;return{sub:(p?'<b style="color:var(--good)">+'+p+'</b> ':'')+(n?'<b style="color:var(--warn)">&minus;'+n+'</b>':'')}}
  if(m=='prac'){const p=D.prac.find(x=>x.id==st.prac);if(!p)return{flag:flagged(c,s)};const w=warnedAt(c.id,s.id);return{tag:prVal(p.res[s.id]),sub:w?'warning used '+short(w):'',flag:flagged(c,s)}}
- if(m=='stu')return{sub:s.ach!=null?'Achievement '+s.ach+'%':'',flag:flagged(c,s)||absRun(c,s.id)};
+ if(m=='stu'){const g=score(c,s,'w');   // A = achievement, P = suggested participation
+  return{sub:[s.ach!=null?'A: '+s.ach+'%':'',g.enough?'P: '+g.pct+'%':''].filter(Boolean).join('&ensp;'),flag:flagged(c,s)||absRun(c,s.id)}}
  if(m=='asm'){const a=D.asm.find(x=>x.id==st.asm);if(!a)return{};let sub='';
   if(st.asmView=='fb'){const f=(a.fb||{})[s.id],[[,la],[,lb]]=FBSEC[a.kind];sub=f&&(f.a.length||f.b.length)?[f.a.length?la+' '+f.a.length:'',f.b.length?lb.split(' ')[0]+' '+f.b.length:''].filter(Boolean).join('<br>'):'No feedback yet';
    if(a.kind=='mine'){const r=goalRes(latestGoal(c,s.id,a.date),s.id);if(r)sub+='<br>'+(r.r=='met'?'Goal met':r.r=='prog'?'Goal: progress':'Goal: not yet')}
@@ -369,7 +372,7 @@ function render(){
  $('bar').innerHTML=st.mode=='stu'?'<span class="hint">Tap a student to open their page</span>':
   `<span class="count">${n?n+' selected':'Tap names, then choose'}${hid?` <small style="font-weight:400;color:var(--mute)">· ${hid} absent, hidden</small>`:''}</span><button data-a="all">Select all</button><button data-a="none"${n?'':' disabled'}>Clear selection</button>`;
  if(!c.students.length){$('grid').innerHTML='<div class="empty">No students in this class. Tap <b>Manage</b> to paste a class list.</div>'}
- else $('grid').innerHTML=list.map(s=>{const i=tileInfo(s,c);return`<button class="tile${st.sel.has(s.id)?' sel':''}${i.flag?' flagged':''}" data-a="tile" data-id="${s.id}"><span class="nm">${esc(display(s,c))}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}${i.tag?`<span class="tag ${i.tag[1]}">${i.tag[0]}</span>`:''}${i.flag?FLAG_SVG:''}</button>`}).join('');
+ else $('grid').innerHTML=list.map(s=>{const i=tileInfo(s,c);return`<button class="tile${st.sel.has(s.id)?' sel':''}${i.flag?' flagged':''}${i.tag?' hastag':''}" data-a="tile" data-id="${s.id}"><span class="nm">${esc(display(s,c))}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}${i.tag?`<span class="tag ${i.tag[1]}">${i.tag[0]}</span>`:''}${i.flag?FLAG_SVG:''}</button>`}).join('');
  $('panel').innerHTML=PANELS[st.mode](c);
  $('panel').parentNode.classList.toggle('wide',st.mode=='asm'&&st.asmView=='fb'&&!!D.asm.find(x=>x.id==st.asm));
 }
@@ -413,7 +416,7 @@ const PANELS={
   ${a.kind=='self'?'<button data-a="lv" data-id="ABS">Absent</button><button data-a="lv" data-id="NL">No level</button>':''}
   <button data-a="other">Other&hellip;</button><button class="ghost" data-a="lv" data-id="">Clear</button></div>`;
   return h+sampleNote()},
- stu(c){const n=c.students.length,noAch=c.students.filter(s=>s.ach==null).length;return`<h2>Students</h2><p class="note">${n} student${n==1?'':'s'} in ${esc(c.name)}. Each page shows attendance by month, observations, practice checks, assessments, their achievement and a suggested participation level.</p>${noAch&&n?`<p class="note">${noAch} without an achievement % yet. Open a student and tap <b>Set</b> under the summary.</p>`:''}${sampleNote()}`}
+ stu(c){const n=c.students.length,noAch=c.students.filter(s=>s.ach==null).length;return`<h2>Students</h2><p class="note"><b>A</b> = current achievement, <b>P</b> = suggested participation.</p><p class="note">${n} student${n==1?'':'s'} in ${esc(c.name)}. Each page shows attendance by month, observations, practice checks, assessments, their achievement and a suggested participation level.</p>${noAch&&n?`<p class="note">${noAch} without an achievement % yet. Open a student and tap <b>Set</b> under the summary.</p>`:''}${sampleNote()}`}
 };
 
 /* ---------- self-assessment goals: result (just a record) + before/since evidence ---------- */
@@ -564,16 +567,20 @@ function suggest(c,s,S){
 // "What to work on next": the parts with the most room to grow (by weight), plus the latest teacher and student feedback
 function nextSteps(c,s,g){
  const out=[],p=g.parts,from=addDays(today(),-RECENT);
- const gaps=['asm','obs','prac','att'].filter(k=>p[k]!=null&&p[k]<3.67).map(k=>[k,(4.33-p[k])*g.W[k]]).sort((a,b)=>b[1]-a[1]).slice(0,2);
- for(const [k] of gaps){
+ // Only things a student can act on: observations, work checks (not when achievement is 70%+, the provincial standard),
+ // and attendance (lates, explained and unexplained absences in the last 4 weeks; never excused). Never teacher assessments.
+ const kinds=['obs','att'];if(s.ach==null||s.ach<70)kinds.push('prac');
+ const gaps=kinds.filter(k=>p[k]!=null&&p[k]<3.67).map(k=>[k,(4.33-p[k])*g.W[k]]).sort((a,b)=>b[1]-a[1]);
+ let added=0;
+ for(const [k] of gaps){if(added>=2)break;const n0=out.length;
   if(k=='obs'){const cnt={},last={};for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id&&x.v<0){cnt[x.c]=(cnt[x.c]||0)+ageW(d);if(!last[x.c]||d>last[x.c])last[x.c]=d}
    const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],cr=c.crit.find(x=>x.id==top);
    if(cr){const n=Object.values(D.obs[c.id]).flat().filter(x=>x.s==s.id&&x.c==top&&x.v<0).length;out.push([cr.label,`${n} concern${n==1?'':'s'} noted, latest ${short(last[top])}`])}}
   if(k=='prac')out.push(['Completes practice',`work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`]);
-  if(k=='asm')out.push(['Teacher assessments',`average about ${nearest(p.asm)} so far`]);
-  if(k=='att'){let L=0,A=0;for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from){const v=m[s.id];if(v=='L')L++;if(v=='X'||v=='U')A++}
-   out.push(['Attendance',L+A?`${L} late, ${A} absence${A==1?'':'s'} (not excused) in the last 4 weeks`:'earlier lates and absences still count a little']);}
- }
+  if(k=='att'){const n={L:0,X:0,U:0};for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from&&n[m[s.id]]!=null)n[m[s.id]]++;
+   const parts=[n.L?n.L+' late':'',n.X?n.X+' explained absence'+(n.X==1?'':'s'):'',n.U?n.U+' unexplained absence'+(n.U==1?'':'s'):''].filter(Boolean);
+   if(parts.length)out.push(['Attendance',parts.join(', ')+' in the last 4 weeks'])}
+  if(out.length>n0)added++}
  const latest=kind=>D.asm.filter(a=>a.cid==c.id&&a.kind==kind&&a.fb&&a.fb[s.id]&&a.fb[s.id].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
  const t=latest('mine'),m=latest('self');
  if(t)out.push(['Teacher feedback',`needs to work on ${t.fb[s.id].b.join(', ')} (${short(t.date)})`]);
