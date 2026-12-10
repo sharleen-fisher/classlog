@@ -109,9 +109,32 @@ input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:
 .card h2{font-size:18px;margin:0 0 10px}
 .grade{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;background:var(--selbg);border-color:transparent}
 .grade .lvl{font-size:64px;font-weight:700;line-height:1;color:var(--sel);text-align:center;min-width:110px}
+.grade .lvl .pct{display:block;font-size:26px;margin-top:6px}
 .grade .lvl small{display:block;font-size:14px;color:var(--mute);font-weight:400;margin-top:6px}
 .grade ul{margin:0;padding-left:20px}.grade li{margin:3px 0}
 .grade .how{color:var(--mute);font-size:13px;margin-top:6px}
+.trend{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-weight:700;margin-bottom:6px}
+.trend span{font-weight:400;color:var(--mute)}.trend span b{color:var(--ink)}
+.trend.up{color:var(--good)}.trend.down{color:var(--warn)}.trend.steady{color:var(--info)}
+.next{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.work.wide .panel h3.fbh{margin:8px 0 4px}.work.wide .panel{padding-bottom:14px}
+.goalnote{color:var(--ink);margin:0 0 4px}.goalnote small{color:var(--mute);font-size:12px}
+.chip.goalb{font-weight:700;min-height:32px}
+.goalnote small b{color:var(--ink)}
+.next ul{margin:4px 0 0;padding-left:20px}.next .ev{color:var(--mute);font-size:13px;line-height:1.5;display:inline-block;margin-top:2px}.next p{margin:4px 0 0}
+.ach{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ach b{font-size:22px}
+.ach small{color:var(--mute)}
+.flagbox{grid-column:1/-1;background:var(--badbg);color:var(--bad);border-color:transparent;display:flex;gap:10px;align-items:center;font-weight:700}
+.flg{display:inline-flex;color:var(--bad)}
+.flg svg{width:16px;height:16px}
+.tile .flg{position:absolute;right:8px;bottom:6px}
+.tile.flagged .sub{padding-right:20px;box-sizing:border-box}
+.kpshow{font-size:44px;font-weight:700;text-align:center;padding:8px;border:2px solid var(--line);border-radius:14px;margin-bottom:10px;font-variant-numeric:tabular-nums}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kp button{min-height:60px;font-size:24px;font-weight:700}
+.sup{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:6px;border-color:var(--bad)}
+.sup span{flex:1}.sup small{color:var(--mute);font-weight:400}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 th{font-size:13px;color:var(--mute);font-weight:700}
@@ -181,16 +204,19 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-09b';
-const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Uses work time well','Challenges self','Helps others','Positive class culture'];
+const APP_VERSION='2026-12-10h';
+const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
+const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
+const FLAG={work:60,ach:70};     // flag: work checks average below 60% AND achievement below 70%
+const ABS_RUN=4;                 // flag: explained/unexplained absences this many class days in a row
 const FBSEC={mine:[['a','Doing well'],['b','Needs to work on']],self:[['a','Doing well'],['b','Goal']]};
 const LEVELS=['4+','4','4-','3+','3','3-','2+','2','2-','1+','1','1-','R'];
 const LNUM={'4+':4.33,'4':4,'4-':3.67,'3+':3.33,'3':3,'3-':2.67,'2+':2.33,'2':2,'2-':1.67,'1+':1.33,'1':1,'1-':.67,'R':.3};
 const ATT={L:'Late',E:'Excused',X:'Explained',U:'Unexplained'};
 const MODES=[['att','Attendance'],['obs','Participation'],['prac','Work check'],['asm','Assessment'],['stu','Students']];
 const KIND={mine:'Teacher assessment',self:'Self-assessment'};
-const WEIGHTS={asm:40,prac:25,obs:20,att:15};
+const WEIGHTS={asm:35,obs:30,prac:20,att:15};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -242,9 +268,15 @@ function addSample(){const s=sample();D.classes.push(...s.classes);Object.assign
 function removeClass(id){D.classes=D.classes.filter(c=>c.id!=id);delete D.att[id];delete D.obs[id];D.prac=D.prac.filter(p=>p.cid!=id);D.asm=D.asm.filter(a=>a.cid!=id);if(st.cls==id)st.cls=(D.classes.find(c=>!c.arch)||{}).id}
 
 /* ---------- storage: IndexedDB on the device, localStorage as a second copy ---------- */
-const empty=()=>({v:1,classes:[],att:{},obs:{},prac:[],asm:[]});
+const empty=()=>({v:3,classes:[],att:{},obs:{},prac:[],asm:[]});
 function migrate(d){d=d&&typeof d=='object'?d:empty();d.v=d.v||1;d.classes=d.classes||[];d.att=d.att||{};d.obs=d.obs||{};d.prac=d.prac||[];d.asm=d.asm||[];
- for(const c of d.classes){c.students=c.students||[];c.crit=c.crit||CRIT.map(l=>({id:uid(),label:l}));d.att[c.id]=d.att[c.id]||{};d.obs[c.id]=d.obs[c.id]||{}}delete d.sample;return d}
+ for(const c of d.classes){c.students=c.students||[];c.crit=c.crit||CRIT.map(l=>({id:uid(),label:l}));d.att[c.id]=d.att[c.id]||{};d.obs[c.id]=d.obs[c.id]||{}}
+ // renamed Dec 2026: "Uses work time well" -> "Stays on task" (v2) -> "Takes part in activity" (v3)
+ const rename=(OLD,NEW)=>{for(const c of d.classes)for(const cr of c.crit)if(cr.label==OLD)cr.label=NEW;
+  for(const a of d.asm)for(const f of Object.values(a.fb||{}))for(const k of ['a','b'])if(f[k])f[k]=f[k].map(t=>t==OLD?NEW:t)};
+ if(d.v<2){rename('Uses work time well','Stays on task');d.v=2}
+ if(d.v<3){rename('Stays on task','Takes part in activity');d.v=3}
+ delete d.sample;return d}
 let dbp=null;
 function idb(){if(dbp)return dbp;dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('classlog',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});return dbp}
 function kvGet(k){return idb().then(db=>new Promise((ok,no)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}))}
@@ -265,7 +297,28 @@ const cls=()=>D.classes.find(c=>c.id==st.cls);
 const stuById=id=>cls().students.find(s=>s.id==id);
 function display(s,c){const dup=c.students.filter(o=>o.first.toLowerCase()==s.first.toLowerCase()).length>1;return s.first+(s.last?' '+(dup?s.last:s.last[0]+'.'):'')}
 const sorted=c=>[...c.students].sort((a,b)=>a.first.localeCompare(b.first)||a.last.localeCompare(b.last));
+// absent (excused, explained, unexplained) on the chosen date; late students are still in class
+const isAway=(c,sid)=>['E','X','U'].includes((D.att[c.id][st.date]||{})[sid]);
+// students shown as tiles: Participation hides the ones who are absent that day
+const shown=c=>sorted(c).filter(s=>st.mode!='obs'||!isAway(c,s.id));
 
+// work check average for one student (blank = 100%, waiting and absent not counted)
+function workAvg(c,sid){const rs=D.prac.filter(p=>p.cid==c.id).map(p=>p.res[sid]).filter(r=>!r||r.t=='P');
+ return rs.length?{avg:Math.round(rs.reduce((t,r)=>t+(r?r.p:100),0)/rs.length),n:rs.length}:null}
+// support flag: at least 2 checks, low work check average and low achievement
+function flagged(c,s){if(s.ach==null)return null;const w=workAvg(c,s.id);return w&&w.n>=2&&w.avg<FLAG.work&&s.ach<FLAG.ach?w:null}
+// class days = dates with anything logged for the class (attendance, observations, work checks, assessments)
+function classDays(c){const s=new Set(Object.keys(D.att[c.id]||{}));for(const [d,o] of Object.entries(D.obs[c.id]||{}))if(o.length)s.add(d);
+ for(const p of D.prac)if(p.cid==c.id)s.add(p.date);for(const a of D.asm)if(a.cid==c.id)s.add(a.date);return[...s].filter(d=>d<=today()).sort()}
+// absence run: explained/unexplained on ABS_RUN+ class days in a row. Excused days are skipped; present or late ends it.
+// Flagged while it continues and for 2 weeks after it ends.
+function absRun(c,sid){let run=[],last=null;
+ for(const d of classDays(c)){const v=(D.att[c.id][d]||{})[sid];if(v=='X'||v=='U')run.push(d);else if(v=='E')continue;else{if(run.length>=ABS_RUN)last=run;run=[]}}
+ if(run.length>=ABS_RUN)return{days:run,now:true};
+ return last&&last[last.length-1]>=addDays(today(),-14)?{days:last,now:false}:null}
+const runText=r=>`${r.now?'Absent':'Was absent'} (explained or unexplained) ${r.days.length} classes in a row, ${short(r.days[0])} to ${short(r.days[r.days.length-1])}`;
+function supList(title,note,rows){return rows.length?`<h3>${FLAG_SVG} ${title} (${rows.length})</h3><p class="note">${note}</p>${rows.map(([s,txt])=>`<button class="sup" data-a="stuopen" data-id="${s.id}"><span><b>${esc(display(s,cls()))}</b><br><small>${txt}</small></span>&#8250;</button>`).join('')}`:''}
+const FLAG_SVG='<span class="flg" aria-label="Flag"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 1h1.5v14H3z"/><path d="M5 2h8l-2 3.5L13 9H5z"/></svg></span>';
 function autoZero(){const lim=addDays(today(),-2);for(const p of D.prac)for(const k in p.res){const r=p.res[k];if(r.t=='F'&&p.date<=lim)p.res[k]={t:'P',p:0,warned:true,auto:true}}}
 function warnedAt(cid,sid,skipId){for(const p of D.prac.filter(p=>p.cid==cid&&p.id!=skipId).sort((a,b)=>a.date<b.date?-1:1)){const r=p.res[sid];if(r&&r.warned)return p.date}return null}
 
@@ -278,11 +331,14 @@ function lvTag(v){if(!v)return null;if(v=='ABS')return['Absent','t-plain'];if(v=
 function lvText(v){return !v?'':v=='ABS'?'Absent':v=='NL'?'No level':v.startsWith('O:')?v.slice(2):v}
 function tileInfo(s,c){
  const m=st.mode;
- if(m=='att'){const v=(D.att[c.id][st.date]||{})[s.id];return v?{tag:[ATT[v],'t-'+v]}:{sub:''}}
+ if(m=='att'){const v=(D.att[c.id][st.date]||{})[s.id],r=absRun(c,s.id);return{tag:v?[ATT[v],'t-'+v]:null,sub:r?r.days.length+' in a row':'',flag:r}}
  if(m=='obs'){const o=(D.obs[c.id][st.date]||[]).filter(x=>x.s==s.id);const p=o.filter(x=>x.v>0).length,n=o.length-p;return{sub:(p?'<b style="color:var(--good)">+'+p+'</b> ':'')+(n?'<b style="color:var(--warn)">&minus;'+n+'</b>':'')}}
- if(m=='prac'){const p=D.prac.find(x=>x.id==st.prac);if(!p)return{};const w=warnedAt(c.id,s.id,p.id);return{tag:prVal(p.res[s.id]),sub:w?'warned '+short(w):''}}
+ if(m=='prac'){const p=D.prac.find(x=>x.id==st.prac);if(!p)return{flag:flagged(c,s)};const w=warnedAt(c.id,s.id,p.id);return{tag:prVal(p.res[s.id]),sub:w?'warned '+short(w):'',flag:flagged(c,s)}}
+ if(m=='stu')return{sub:s.ach!=null?'Achievement '+s.ach+'%':'',flag:flagged(c,s)||absRun(c,s.id)};
  if(m=='asm'){const a=D.asm.find(x=>x.id==st.asm);if(!a)return{};let sub='';
-  if(st.asmView=='fb'){const f=(a.fb||{})[s.id],[[,la],[,lb]]=FBSEC[a.kind];sub=f&&(f.a.length||f.b.length)?[f.a.length?la+' '+f.a.length:'',f.b.length?lb.split(' ')[0]+' '+f.b.length:''].filter(Boolean).join('<br>'):'No feedback yet';return{tag:lvTag(a.res[s.id]),sub}}
+  if(st.asmView=='fb'){const f=(a.fb||{})[s.id],[[,la],[,lb]]=FBSEC[a.kind];sub=f&&(f.a.length||f.b.length)?[f.a.length?la+' '+f.a.length:'',f.b.length?lb.split(' ')[0]+' '+f.b.length:''].filter(Boolean).join('<br>'):'No feedback yet';
+   if(a.kind=='mine'){const r=goalRes(latestGoal(c,s.id,a.date),s.id);if(r)sub+='<br>'+(r.r=='met'?'Goal met':r.r=='prog'?'Goal: progress':'Goal: not yet')}
+   return{tag:lvTag(a.res[s.id]),sub}}
   if(a.kind=='mine'){const self=D.asm.filter(x=>x.cid==c.id&&x.kind=='self'&&x.date<=a.date&&x.res[s.id]).sort((x,y)=>x.date<y.date?1:-1)[0];
    const prev=D.asm.filter(x=>x.cid==c.id&&x.kind=='mine'&&x.id!=a.id&&x.date<=a.date&&x.res[s.id]).sort((x,y)=>x.date<y.date?1:-1)[0];
    const sh=v=>v=='ABS'?'abs':v=='NL'?'none':v.startsWith('O:')?'other':v;
@@ -303,11 +359,11 @@ function render(){
   $('grid').innerHTML=`<div class="empty" style="grid-column:1/-1;align-self:start"><h2 style="margin:0 0 6px;color:var(--ink)">Welcome to Class Log</h2>Add your first class, then paste in the class list.<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="pri" data-a="manage">Add a class</button><button data-a="loadsample">Try it with practice classes</button></div><p style="margin:10px 0 0">Everything stays on this iPad. Use <b>Manage → Back up</b> now and then to keep a copy in Files.</p></div>`;return}
  if(st.mode=='prac'&&!D.prac.some(p=>p.id==st.prac&&p.cid==c.id))st.prac=(D.prac.filter(p=>p.cid==c.id).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).id;
  if(st.mode=='asm'&&!D.asm.some(a=>a.id==st.asm&&a.cid==c.id))st.asm=(D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).id;
- const n=st.sel.size;
+ const n=st.sel.size,list=shown(c),hid=c.students.length-list.length;
  $('bar').innerHTML=st.mode=='stu'?'<span class="hint">Tap a student to open their page</span>':
-  `<span class="count">${n?n+' selected':'Tap names, then choose'}</span><button data-a="all">Select all</button><button data-a="none"${n?'':' disabled'}>Clear selection</button>`;
+  `<span class="count">${n?n+' selected':'Tap names, then choose'}${hid?` <small style="font-weight:400;color:var(--mute)">· ${hid} absent, hidden</small>`:''}</span><button data-a="all">Select all</button><button data-a="none"${n?'':' disabled'}>Clear selection</button>`;
  if(!c.students.length){$('grid').innerHTML='<div class="empty">No students in this class. Tap <b>Manage</b> to paste a class list.</div>'}
- else $('grid').innerHTML=sorted(c).map(s=>{const i=tileInfo(s,c);return`<button class="tile${st.sel.has(s.id)?' sel':''}" data-a="tile" data-id="${s.id}"><span class="nm">${esc(display(s,c))}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}${i.tag?`<span class="tag ${i.tag[1]}">${i.tag[0]}</span>`:''}</button>`}).join('');
+ else $('grid').innerHTML=list.map(s=>{const i=tileInfo(s,c);return`<button class="tile${st.sel.has(s.id)?' sel':''}${i.flag?' flagged':''}" data-a="tile" data-id="${s.id}"><span class="nm">${esc(display(s,c))}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}${i.tag?`<span class="tag ${i.tag[1]}">${i.tag[0]}</span>`:''}${i.flag?FLAG_SVG:''}</button>`}).join('');
  $('panel').innerHTML=PANELS[st.mode](c);
  $('panel').parentNode.classList.toggle('wide',st.mode=='asm'&&st.asmView=='fb'&&!!D.asm.find(x=>x.id==st.asm));
 }
@@ -318,7 +374,9 @@ const PANELS={
   <div class="btns">${Object.entries(ATT).map(([k,l])=>`<button class="big b-${k}" data-a="att" data-id="${k}">${l}</button>`).join('')}
   <button class="wide" data-a="att" data-id="">Present (clear)</button></div>
   <h3>Today: ${Object.keys(day).length} marked, ${c.students.length-Object.keys(day).length} present</h3>
-  <p class="note">Monthly totals are on each student's page (Students tab).</p>${sampleNote()}`},
+  <p class="note">Monthly totals are on each student's page (Students tab).</p>
+  ${supList('Absent in a row',`Explained or unexplained ${ABS_RUN}+ classes in a row (excused days are skipped). Shown for 2 weeks after they return.`,
+   sorted(c).map(s=>[s,absRun(c,s.id)]).filter(([,r])=>r).map(([s,r])=>[s,`${r.days.length} classes, ${short(r.days[0])} to ${short(r.days[r.days.length-1])}${r.now?'':' (back now)'}`]))}${sampleNote()}`},
  obs(c){const o=D.obs[c.id][st.date]||[];
   return`
   ${c.crit.map(cr=>{const mk=v=>o.map((x,i)=>[x,i]).filter(([x])=>x.c==cr.id&&x.v==v);const p=mk(1),n=mk(-1);
@@ -326,7 +384,9 @@ const PANELS={
    ${p.length+n.length?`<span class="chips">${[...p.map(([x,i])=>[x,i,'pos']),...n.map(([x,i])=>[x,i,'neg'])].map(([x,i,k])=>{const s=stuById(x.s);return s?`<button class="chip ${k}" data-a="unobs" data-id="${i}">${esc(display(s,c))} &times;</button>`:''}).join('')}</span>`:''}</span><button class="half pos" data-a="obs" data-id="${cr.id}" data-v="1">+ ${p.length||''}</button><button class="half neg" data-a="obs" data-id="${cr.id}" data-v="-1">&minus; ${n.length||''}</button></div></div>`}).join('')||'<div class="empty">No observations set up. Add some in Manage.</div>'}${sampleNote()}`},
  prac(c){const list=D.prac.filter(p=>p.cid==c.id).sort((a,b)=>a.date<b.date?1:-1);const p=list.find(x=>x.id==st.prac);
   let h=`<h2>Work check</h2><div class="row"><select id="pracSel" aria-label="Work check">${list.map(x=>`<option value="${x.id}"${x.id==st.prac?' selected':''}>${short(x.date)} · ${esc(x.title)}</option>`).join('')}</select><button data-a="newprac">New</button></div>`;
-  if(!p)return h+'<p class="note" style="margin-top:12px">No checks yet. Tap New to start one for the chosen date.</p>';
+  const supH=supList('Needs support',`Work checks below ${FLAG.work}% and achievement below ${FLAG.ach}%.`,
+   sorted(c).map(s=>[s,flagged(c,s)]).filter(([,w])=>w).map(([s,w])=>[s,`Work checks ${w.avg}% · Achievement ${s.ach}%`]));
+  if(!p)return h+'<p class="note" style="margin-top:12px">No checks yet. Tap New to start one for the chosen date.</p>'+supH;
   const waiting=Object.entries(p.res).filter(([,r])=>r.t=='F');
   h+=`<p class="note" style="margin-top:8px">${nice(p.date,1)}. Blank means all or most done.</p>
   <div class="btns three"><button class="big" data-a="pr" data-id="A">A</button>${[0,25,50,75].map(v=>`<button class="big" data-a="pr" data-id="${v}">${v}%</button>`).join('')}<button class="big" data-a="pr" data-id="">Done</button></div>
@@ -334,7 +394,7 @@ const PANELS={
   <button class="big wide" style="width:100%;margin-top:8px;color:var(--good);border-color:var(--good)" data-a="pr" data-id="F"><span class="dot"></span> Forgot work at home (warning)</button>
   <p class="note" style="margin-top:6px">One warning per student this semester, across all work checks. A second &ldquo;forgot&rdquo; becomes 0%. Anything still waiting becomes 0% after 2 days.</p>
   <h3>Waiting for update (${waiting.length})</h3>${waiting.length?waiting.map(([sid])=>{const s=stuById(sid);return s?`<div class="wait"><span><b>${esc(display(s,c))}</b><small>since ${short(p.date)}</small></span><input type="number" inputmode="numeric" min="0" max="100" placeholder="%" id="w_${sid}"><button data-a="wset" data-id="${sid}">Got it</button></div>`:''}).join(''):'<div class="empty">Nobody is waiting.</div>'}`;
-  return h+sampleNote()},
+  return h+supH+sampleNote()},
  asm(c){const list=D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?1:-1);const a=list.find(x=>x.id==st.asm);
   let h=`<h2>Assessment</h2><div class="row"><select id="asmSel" aria-label="Assessment">${list.map(x=>`<option value="${x.id}"${x.id==st.asm?' selected':''}>${short(x.date)} · ${KIND[x.kind]}</option>`).join('')}</select><button data-a="newasm">New</button></div>`;
   if(!a)return h+'<p class="note" style="margin-top:12px">No assessments yet. Tap New.</p>';
@@ -347,24 +407,44 @@ const PANELS={
   ${a.kind=='self'?'<button data-a="lv" data-id="ABS">Absent</button><button data-a="lv" data-id="NL">No level</button>':''}
   <button data-a="other">Other&hellip;</button><button class="ghost" data-a="lv" data-id="">Clear</button></div>`;
   return h+sampleNote()},
- stu(c){const n=c.students.length;return`<h2>Students</h2><p class="note">${n} student${n==1?'':'s'} in ${esc(c.name)}. Each page shows attendance by month, observations, practice checks, assessments and a suggested participation level.</p>${sampleNote()}`}
+ stu(c){const n=c.students.length,noAch=c.students.filter(s=>s.ach==null).length;return`<h2>Students</h2><p class="note">${n} student${n==1?'':'s'} in ${esc(c.name)}. Each page shows attendance by month, observations, practice checks, assessments, their achievement and a suggested participation level.</p>${noAch&&n?`<p class="note">${noAch} without an achievement % yet. Open a student and tap <b>Set</b> under the summary.</p>`:''}${sampleNote()}`}
 };
 
+/* ---------- self-assessment goals: result (just a record) + before/since evidence ---------- */
+const GOAL={met:'Goal met',prog:'Making progress',not:'Not yet'};
+// the student's latest self-assessment with a goal, up to a date; its result is kept in a.gs[sid] = {r, d}
+function latestGoal(c,sid,upto){return D.asm.filter(x=>x.cid==c.id&&x.kind=='self'&&x.date<=(upto||today())&&x.fb&&x.fb[sid]&&x.fb[sid].b.length).sort((x,y)=>x.date<y.date?1:-1)[0]}
+const goalRes=(g,sid)=>g&&g.gs&&g.gs[sid];
+const goalResTxt=r=>r?(r.r=='met'?'&#10003; Goal met':GOAL[r.r])+' ('+short(r.d)+')':'';
+// compare the time since the goal was set with the same number of days before it
+function goalEvidence(c,sid,g){const d0=g.date,t=today(),len=Math.max(7,Math.round((pd(t)-pd(d0))/864e5)),b0=addDays(d0,-len),out=[];
+ const inS=d=>d>d0&&d<=t,inB=d=>d>b0&&d<=d0;
+ for(const it of g.fb[sid].b){const cr=c.crit.find(x=>x.label==it);
+  if(cr){const f=w=>{let p=0,n=0;for(const [d,o] of Object.entries(D.obs[c.id]||{}))if(w(d))for(const x of o)if(x.s==sid&&x.c==cr.id)x.v>0?p++:n++;return`+${p} / &minus;${n}`};out.push([it,f(inS),f(inB)])}
+  else if(it=='Completes practice'){const f=w=>{const rs=D.prac.filter(p=>p.cid==c.id&&w(p.date)).map(p=>p.res[sid]).filter(r=>!r||r.t=='P');return rs.length?Math.round(rs.reduce((a,r)=>a+(r?r.p:100),0)/rs.length)+'%':'no checks'};out.push([it+' (work checks)',f(inS),f(inB)])}
+  else if(it=='Attendance'){const f=w=>{let L=0,A=0;for(const [d,m] of Object.entries(D.att[c.id]||{}))if(w(d)){const v=m[sid];if(v=='L')L++;if(v=='X'||v=='U')A++}return`${L} late, ${A} absent`};out.push([it,f(inS),f(inB)])}}
+ return out.map(([it,s,b])=>`<b>${esc(it)}</b>: since ${short(d0)} ${s} &middot; ${len} days before ${b}`)}
+
 /* ---------- assessment feedback ---------- */
-function fbOpts(c,a,sec){const base=[...c.crit.map(x=>x.label),...FB_EXTRA];const extra=new Set();for(const f of Object.values(a.fb||{}))for(const t of f[sec])if(!base.includes(t))extra.add(t);return[...base,...extra]}
+function fbOpts(c,a,sec){const base=[...c.crit.map(x=>x.label),...FB_EXTRA,...(sec=='b'?FB_NEEDS:[])];const extra=new Set();for(const f of Object.values(a.fb||{}))for(const t of f[sec])if(!base.includes(t))extra.add(t);return[...base,...extra]}
 function fbPanel(c,a){
  const ids=selected();
  const on=(sec,t)=>ids.length&&ids.every(s=>((a.fb||{})[s]||{a:[],b:[]})[sec].includes(t));
- let h=`<p class="note">${ids.length?'Tap to add or remove. Names stay selected until you clear them.':'Tap names first. With one name selected, their feedback is highlighted.'}</p>`;
- if(a.kind=='mine'&&ids.length==1){const g=D.asm.filter(x=>x.cid==c.id&&x.kind=='self'&&x.date<=a.date&&x.fb&&x.fb[ids[0]]&&x.fb[ids[0]].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
-  if(g)h+=`<p class="note" style="color:var(--ink)"><b>Their goal (${short(g.date)}):</b> ${esc(g.fb[ids[0]].b.join(', '))}</p>`}
+ let h=ids.length?'':`<p class="note">Tap names first, then tap to add or remove. Names are cleared after each tap.</p>`;
+ if(a.kind=='mine'&&ids.length){const goals=ids.map(sid=>[sid,latestGoal(c,sid,a.date)]).filter(([,g])=>g);
+  if(goals.length){
+   if(ids.length==1){const [sid,g]=goals[0],r=goalRes(g,sid),ev=goalEvidence(c,sid,g);
+    h+=`<p class="note goalnote"><b>Their goal (${short(g.date)}):</b> ${ev.length?'<small>'+ev.join('; ')+'</small>':esc(g.fb[sid].b.join(', '))}${r?` &middot; <b style="color:var(--good)">${goalResTxt(r)}</b>`:''}</p>`}
+   else h+=`<p class="note goalnote"><b>Goals:</b> ${goals.length} of ${ids.length} selected have one; each is marked against their own latest goal.</p>`;
+   h+=`<div class="chips fbc">${Object.entries(GOAL).map(([k,l])=>`<button class="chip goalb" data-a="goal" data-id="${k}">${l}</button>`).join('')}</div>`}
+  else if(ids.length==1)h+=`<p class="note">No self-assessment goal recorded yet.</p>`}
  for(const [sec,lab] of FBSEC[a.kind]){const opts=fbOpts(c,a,sec);
   h+=`<h3 class="fbh">${lab}</h3><div class="chips fbc">${opts.map((t,i)=>`<button class="chip fb${on(sec,t)?' on '+sec:''}" data-a="fb" data-sec="${sec}" data-id="${i}">${esc(t)}</button>`).join('')}<button class="chip fb more" data-a="fbother" data-sec="${sec}">+ Note&hellip;</button></div>`}
  return h;
 }
 function fbToggle(c,a,sec,t){const ids=selected();if(!ids.length){toast('Tap one or more names first');return}
  a.fb=a.fb||{};const all=ids.every(s=>a.fb[s]&&a.fb[s][sec].includes(t));
- commit(()=>{ids.forEach(s=>{const f=a.fb[s]||(a.fb[s]={a:[],b:[]});if(all)f[sec]=f[sec].filter(x=>x!=t);else if(!f[sec].includes(t))f[sec].push(t);if(!f.a.length&&!f.b.length)delete a.fb[s]})},(all?'Removed: ':'Added: ')+t)}
+ commit(()=>{ids.forEach(s=>{const f=a.fb[s]||(a.fb[s]={a:[],b:[]});if(all)f[sec]=f[sec].filter(x=>x!=t);else if(!f[sec].includes(t))f[sec].push(t);if(!f.a.length&&!f.b.length)delete a.fb[s]});st.sel.clear()},(all?'Removed: ':'Added: ')+t)}
 
 /* ---------- actions ---------- */
 function selected(){return[...st.sel]}
@@ -373,7 +453,7 @@ function act(a,id,el){
  const c=cls();
  if(a=='cls'){st.cls=id;st.sel.clear();render();return}
  if(a=='mode'){st.mode=id;st.sel.clear();render();return}
- if(a=='all'){c.students.forEach(s=>st.sel.add(s.id));render();return}
+ if(a=='all'){shown(c).forEach(s=>st.sel.add(s.id));render();return}
  if(a=='none'){st.sel.clear();render();return}
  if(a=='tile'){if(st.mode=='stu'){openStudent(id);return}st.sel.has(id)?st.sel.delete(id):st.sel.add(id);render();return}
  if(a=='att'){if(!needSel())return;const ids=selected();commit(()=>{const day=D.att[c.id][st.date]||(D.att[c.id][st.date]={});ids.forEach(s=>{if(id)day[s]=id;else delete day[s]});st.sel.clear()},(id?ATT[id]:'Present')+': '+ids.length);return}
@@ -392,6 +472,10 @@ function act(a,id,el){
  if(a=='wset'){const inp=$('w_'+id),n=Math.round(+inp.value);if(inp.value===''||n<0||n>100){toast('Enter the percentage first');inp.focus();return}const p=D.prac.find(x=>x.id==st.prac);commit(()=>{p.res[id]={t:'P',p:n,warned:true}},'Saved '+n+'%');return}
  if(a=='lv'){if(!needSel())return;const as=D.asm.find(x=>x.id==st.asm),ids=selected();commit(()=>{ids.forEach(s=>{if(id)as.res[s]=id;else delete as.res[s]});st.sel.clear()},(id?lvText(id):'Cleared')+': '+ids.length);return}
  if(a=='asmv'){st.asmView=id;render();return}
+ if(a=='goal'){if(!needSel())return;const as=D.asm.find(x=>x.id==st.asm),gs=selected().map(s=>[s,latestGoal(c,s,as.date)]).filter(([,g])=>g);
+  if(!gs.length){toast('No self-assessment goal recorded yet');return}
+  const all=gs.every(([s,g])=>(goalRes(g,s)||{}).r==id);   // tapping the same result again removes it
+  commit(()=>{gs.forEach(([s,g])=>{g.gs=g.gs||{};if(all)delete g.gs[s];else g.gs[s]={r:id,d:as.date}});st.sel.clear()},(all?'Removed: ':'')+GOAL[id]+': '+gs.length);return}
  if(a=='fb'){const as=D.asm.find(x=>x.id==st.asm),sec=el.dataset.sec;fbToggle(c,as,sec,fbOpts(c,as,sec)[+id]);return}
  if(a=='fbother'){if(!needSel())return;const as=D.asm.find(x=>x.id==st.asm),lab=FBSEC[as.kind].find(x=>x[0]==el.dataset.sec)[1];
   dialog(`<h2>${lab}: note</h2><label for="fbtx">For ${st.sel.size} selected. It will also appear as a tappable option for this assessment.</label><input id="fbtx" maxlength="80"><div class="acts"><button data-a="close">Cancel</button><button class="pri" data-a="fbotherok" data-id="${el.dataset.sec}">Add</button></div>`);setTimeout(()=>$('fbtx').focus(),50);return}
@@ -405,10 +489,25 @@ function act(a,id,el){
  if(a=='kind'){[...el.parentNode.children].forEach(b=>b.classList.toggle('on',b==el));if(el.dataset.t)$('ntitle').value='';return}
  if(a=='newasmok'){const kind=document.querySelector('#kind .on').dataset.id,x={id:uid(),cid:c.id,kind,date:st.date,res:{}};closeDlg();commit(()=>{D.asm.push(x);st.asm=x.id},'Created '+KIND[kind]);return}
  if(a=='newpracok'){const on=document.querySelector('#tkind .on'),title=$('ntitle').value.trim()||(on?on.dataset.t:'Practice'),x={id:uid(),cid:c.id,date:st.date,title,res:{}};closeDlg();commit(()=>{D.prac.push(x);st.prac=x.id},'Created '+title+' check');return}
+ if(a=='stuopen'){openStudent(id);return}
+ if(a=='achedit'){const s=stuById(id);kp={sid:id,v:s.ach!=null?String(s.ach):''};kpView();return}
+ if(a=='kp'){if(id=='c')kp.v='';else if(id=='b')kp.v=kp.v.slice(0,-1);else{const n=kp.v=='0'?id:kp.v+id;if(+n<=100)kp.v=n}kpView();return}
+ if(a=='kpok'||a=='kpdel'){if(a=='kpok'&&kp.v===''){toast('Tap the numbers first');return}
+  const s=stuById(kp.sid),v=a=='kpdel'?null:+kp.v,top=$('page').scrollTop;closeDlg();
+  commit(()=>{if(v==null){delete s.ach;delete s.achDate}else{s.ach=v;s.achDate=today()}},v==null?'Achievement removed':'Achievement '+v+'%');
+  openStudent(s.id);$('page').scrollTop=top;return}
  if(a=='close'){closeDlg();return}
  if(a=='back'){$('page').hidden=true;return}
  MANAGE[a]&&MANAGE[a](id,el);
 }
+
+/* ---------- achievement number pad (no keyboard needed) ---------- */
+let kp=null;
+function kpView(){const s=stuById(kp.sid);
+ dialog(`<h2>Achievement: ${esc(s.first+' '+s.last)}</h2><p class="note" style="color:var(--mute)">The mark they are currently earning in the course.</p>
+ <div class="kpshow">${kp.v||'&nbsp;'}%</div>
+ <div class="kp">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-a="kp" data-id="${n}">${n}</button>`).join('')}<button data-a="kp" data-id="c" style="font-size:17px">Clear</button><button data-a="kp" data-id="0">0</button><button data-a="kp" data-id="b" aria-label="Delete last digit">&#9003;</button></div>
+ <div class="acts">${s.ach!=null?'<button class="danger" data-a="kpdel" style="margin-right:auto">Remove</button>':''}<button data-a="close">Cancel</button><button class="pri" data-a="kpok">Save</button></div>`)}
 
 /* ---------- student page ---------- */
 function stats(c,s){
@@ -418,34 +517,86 @@ function stats(c,s){
  const asm=D.asm.filter(a=>a.cid==c.id).sort((a,b)=>a.date<b.date?-1:1);
  return{att,obs,prac,asm};
 }
+// High achievement (80%+) moves weight from work checks to observations: at 95%+ work checks keep a quarter of their weight
+function weightsFor(s){const w={...WEIGHTS},a=s.ach;
+ if(a!=null&&a>=80){const keep=a>=95?.25:1-.75*(a-80)/15,cut=Math.round(WEIGHTS.prac*(1-keep));w.prac-=cut;w.obs+=cut}return w}
+// Recent records count more: weight halves every 4 weeks, but never drops below a quarter
+const HALF_LIFE=28,FLOOR=.25,RECENT=28;
+const ageW=d=>Math.max(FLOOR,Math.pow(.5,(pd(today())-pd(d))/864e5/HALF_LIFE));
+// score: mode 'w' = recency-weighted (the suggestion), 'recent' = last 4 weeks only, 'all' = whole course, all equal
+function score(c,s,mode){
+ const W=weightsFor(s),from=mode=='recent'?addDays(today(),-RECENT):'',wt=d=>d<from?0:mode=='w'?ageW(d):1,p={};
+ let t=0,n=0;
+ for(const a of D.asm)if(a.cid==c.id&&a.kind=='mine'&&LNUM[a.res[s.id]]!=null){const w=wt(a.date);t+=w*LNUM[a.res[s.id]];n+=w}
+ if(n)p.asm=t/n;
+ t=0;n=0;for(const x of D.prac)if(x.cid==c.id){const r=x.res[s.id];if(r&&r.t!='P')continue;const w=wt(x.date);t+=w*(r?r.p:100);n+=w}
+ if(n){p.pracAvg=t/n;p.prac=Math.max(.3,Math.min(4.33,1+(t/n-50)/10))}
+ let P=0,N=0;for(const [d,o] of Object.entries(D.obs[c.id]||{})){const w=wt(d);if(w)for(const x of o)if(x.s==s.id)x.v>0?P+=w:N+=w}
+ if(P+N)p.obs=2.5+1.83*(P-N)/(P+N);
+ let pen=0;for(const [d,m] of Object.entries(D.att[c.id]||{})){const v=m[s.id],w=wt(d);if(w&&v)pen+=w*({L:.2,X:.35,U:.5}[v]||0)}
+ p.att=Math.max(.3,4.33-pen);
+ const keys=['asm','prac','obs','att'].filter(k=>p[k]!=null),tw=keys.reduce((a,k)=>a+W[k],0),v=keys.reduce((a,k)=>a+p[k]*W[k],0)/tw;
+ return{v,pct:toPct(v),parts:p,W,enough:p.asm!=null||p.prac!=null||p.obs!=null}}
 function suggest(c,s,S){
- const parts=[],why=[];
+ const why=[],W=weightsFor(s);
  const mine=S.asm.filter(a=>a.kind=='mine'&&LNUM[a.res[s.id]]!=null).map(a=>a.res[s.id]);
- if(mine.length){const v=mine.reduce((t,x)=>t+LNUM[x],0)/mine.length;parts.push([v,WEIGHTS.asm]);why.push(`Teacher assessments: average ${nearest(v)} (${mine.slice(-4).join(', ')})`)}
+ if(mine.length){const v=mine.reduce((t,x)=>t+LNUM[x],0)/mine.length;why.push(`Teacher assessments: average ${nearest(v)} (${mine.slice(-4).join(', ')})`)}
  const pr=S.prac.filter(x=>!x.r||x.r.t=='P');const abs=S.prac.filter(x=>x.r&&x.r.t=='A').length;
- if(pr.length){const avg=pr.reduce((t,x)=>t+(x.r?x.r.p:100),0)/pr.length;parts.push([Math.max(.3,Math.min(4.33,1+(avg-50)/10)),WEIGHTS.prac]);why.push(`Work checks: average ${Math.round(avg)}% over ${pr.length} check${pr.length==1?'':'s'}${abs?` (${abs} absent, not counted)`:''}`)}
+ if(pr.length){const avg=pr.reduce((t,x)=>t+(x.r?x.r.p:100),0)/pr.length;why.push(`Work checks: average ${Math.round(avg)}% over ${pr.length} check${pr.length==1?'':'s'}${abs?` (${abs} absent, not counted)`:''}${W.prac<WEIGHTS.prac?`. Counted less because achievement is ${s.ach}%`:''}`)}
  const P=S.obs.reduce((t,o)=>t+o.p,0),N=S.obs.reduce((t,o)=>t+o.n,0);
- if(P+N){parts.push([2.5+1.5*(P-N)/(P+N),WEIGHTS.obs]);const best=[...S.obs].sort((a,b)=>b.p-a.p)[0],worst=[...S.obs].sort((a,b)=>b.n-a.n)[0];
+ if(P+N){const best=[...S.obs].sort((a,b)=>b.p-a.p)[0],worst=[...S.obs].sort((a,b)=>b.n-a.n)[0];
   why.push(`Observations: ${P} positive, ${N} concern${N==1?'':'s'}${best.p?`; most often strong in ${best.label}`:''}${worst.n?`; most concerns: ${worst.label}`:''}`)}
  const cnt={L:0,E:0,X:0,U:0};for(const m of Object.values(S.att))for(const k in cnt)cnt[k]+=m[k].length;
- parts.push([Math.max(.3,4.33-.2*cnt.L-.35*cnt.X-.5*cnt.U),WEIGHTS.att]);
  why.push(`Attendance: ${cnt.L} late, ${cnt.X} explained, ${cnt.U} unexplained${cnt.E?` (${cnt.E} excused, not counted)`:''}`);
- const w=parts.reduce((t,p)=>t+p[1],0),v=parts.reduce((t,p)=>t+p[0]*p[1],0)/w;
- return{lvl:nearest(v),why,enough:mine.length||pr.length||P+N};
+ const g=score(c,s,'w'),rec=score(c,s,'recent'),all=score(c,s,'all');
+ // trend: last 4 weeks vs whole course (only when there is something recent to compare)
+ let trend=null;if(rec.enough&&all.enough){const d=rec.pct-all.pct;trend={rec:rec.pct,all:all.pct,dir:d>=3?'up':d<=-3?'down':'steady'}}
+ return{lvl:nearest(g.v),pct:g.pct,parts:g.parts,why,W,trend,enough:g.enough};
 }
+// "What to work on next": the parts with the most room to grow (by weight), plus the latest teacher and student feedback
+function nextSteps(c,s,g){
+ const out=[],p=g.parts,from=addDays(today(),-RECENT);
+ const gaps=['asm','obs','prac','att'].filter(k=>p[k]!=null&&p[k]<3.67).map(k=>[k,(4.33-p[k])*g.W[k]]).sort((a,b)=>b[1]-a[1]).slice(0,2);
+ for(const [k] of gaps){
+  if(k=='obs'){const cnt={},last={};for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id&&x.v<0){cnt[x.c]=(cnt[x.c]||0)+ageW(d);if(!last[x.c]||d>last[x.c])last[x.c]=d}
+   const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],cr=c.crit.find(x=>x.id==top);
+   if(cr){const n=Object.values(D.obs[c.id]).flat().filter(x=>x.s==s.id&&x.c==top&&x.v<0).length;out.push([cr.label,`${n} concern${n==1?'':'s'} noted, latest ${short(last[top])}`])}}
+  if(k=='prac')out.push(['Completes practice',`work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`]);
+  if(k=='asm')out.push(['Teacher assessments',`average about ${nearest(p.asm)} so far`]);
+  if(k=='att'){let L=0,A=0;for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from){const v=m[s.id];if(v=='L')L++;if(v=='X'||v=='U')A++}
+   out.push(['Attendance',L+A?`${L} late, ${A} absence${A==1?'':'s'} (not excused) in the last 4 weeks`:'earlier lates and absences still count a little']);}
+ }
+ const latest=kind=>D.asm.filter(a=>a.cid==c.id&&a.kind==kind&&a.fb&&a.fb[s.id]&&a.fb[s.id].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
+ const t=latest('mine'),m=latest('self');
+ if(t)out.push(['Teacher feedback',`needs to work on ${t.fb[s.id].b.join(', ')} (${short(t.date)})`]);
+ const lg=latestGoal(c,s.id);
+ if(lg){const r=goalRes(lg,s.id),ev=goalEvidence(c,s.id,lg);
+  out.push(['Their own goal',`${lg.fb[s.id].b.join(', ')} (${short(lg.date)})`,
+   (r?`<b style="color:${r.r=='met'?'var(--good)':'var(--ink)'}">${goalResTxt(r)}</b>${r.r=='met'?': a good time to set a new goal.':''}<br>`:'')+ev.join('<br>')])}
+ return out}
+// level score -> percent, using the usual Ontario bands (4+ = 95-100 ... 1- = 50-52, R below 50); a perfect score is 100%
+const LPCT=[[.3,45],[.67,51],[1,55],[1.33,58],[1.67,61],[2,65],[2.33,68],[2.67,71],[3,75],[3.33,78],[3.67,83],[4,90],[4.33,100]];
+function toPct(v){if(v<=LPCT[0][0])return LPCT[0][1];for(let i=1;i<LPCT.length;i++){const [x1,y1]=LPCT[i-1],[x2,y2]=LPCT[i];if(v<=x2)return Math.round(y1+(y2-y1)*(v-x1)/(x2-x1))}return 100}
 function nearest(v){let b='R',d=9;for(const l of LEVELS){const x=Math.abs(LNUM[l]-v);if(x<d){d=x;b=l}}return b}
 function openStudent(id){
- const c=cls(),s=stuById(id),S=stats(c,s),g=suggest(c,s,S);
+ const c=cls(),s=stuById(id),S=stats(c,s),g=suggest(c,s,S),nx=nextSteps(c,s,g),fl=flagged(c,s),ar=absRun(c,s.id);
  const months=Object.keys(S.att).sort();
  const maxO=Math.max(1,...S.obs.map(o=>Math.max(o.p,o.n)));
  const prc=S.prac.map(({p,r})=>`<tr><td>${short(p.date)}</td><td>${esc(p.title)}</td><td class="n">${!r?'Done':r.t=='A'?'Absent':r.t=='F'?'Waiting for update':r.p+'%'+(r.auto?' (no update)':r.second?' (2nd forgot)':'')}</td></tr>`).join('');
  const rows=S.asm.map(a=>{const v=a.res[s.id],f=(a.fb||{})[s.id];
-  const fl=f?FBSEC[a.kind].filter(([k])=>f[k].length).map(([k,l])=>`<b>${l}:</b> ${esc(f[k].join(', '))}`).join('<br>'):'';
+  const gr=a.kind=='self'?goalRes(a,s.id):null;
+  const fl=f?FBSEC[a.kind].filter(([k])=>f[k].length).map(([k,l])=>`<b>${l}:</b> ${esc(f[k].join(', '))}${k=='b'&&gr?` &middot; ${goalResTxt(gr)}`:''}`).join('<br>'):'';
   return`<tr><td>${short(a.date)}</td><td class="n">${a.kind=='self'?esc(lvText(v))||'–':''}</td><td class="n"><b>${a.kind=='mine'?esc(lvText(v))||'–':''}</b></td></tr>${fl?`<tr><td></td><td colspan="2" class="fbline">${a.kind=='self'?'Student':'Teacher'}. ${fl}</td></tr>`:''}`}).join('');
  $('page').innerHTML=`<div class="phead"><button data-a="back">&#8249; Back</button><h1>${esc(s.first+' '+s.last)}</h1><span style="color:var(--mute)">${esc(c.name)}</span></div>
  <div class="pgrid">
-  <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}<small>suggested participation</small></div><div><ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
-   <div class="how">A suggestion only. Weights: teacher assessments ${WEIGHTS.asm}%, work checks ${WEIGHTS.prac}%, observations ${WEIGHTS.obs}%, attendance ${WEIGHTS.att}%. Self-assessments and excused absences are not counted.</div></div></section>
+  <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}${g.enough?`<span class="pct">${g.pct}%</span>`:''}<small>suggested participation</small></div><div>
+   ${g.trend?`<div class="trend ${g.trend.dir}">${{up:'&#8593; Trending up',down:'&#8595; Trending down',steady:'&#8594; Steady'}[g.trend.dir]}<span>Last 4 weeks <b>${g.trend.rec}%</b> · Whole course <b>${g.trend.all}%</b></span></div>`:''}
+   <ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
+   <div class="how">A suggestion only. Weights: teacher assessments ${g.W.asm}%, observations ${g.W.obs}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
+   ${g.enough?`<div class="next"><b>What to work on next</b>${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:'<p>Keep it up: strong in every area so far.</p>'}</div>`:''}
+   <div class="ach"><span>Current achievement</span><b>${s.ach!=null?s.ach+'%':'–'}</b>${s.achDate?`<small>updated ${short(s.achDate)}</small>`:''}<button data-a="achedit" data-id="${s.id}">${s.ach!=null?'Change':'Set'}</button></div></div></section>
+  ${fl?`<section class="card flagbox">${FLAG_SVG}<span>Needs support: work checks average ${fl.avg}% and achievement is ${s.ach}%.</span></section>`:''}
+  ${ar?`<section class="card flagbox">${FLAG_SVG}<span>${runText(ar)}.</span></section>`:''}
   <section class="card"><h2>Attendance by month</h2>${months.length?`<div class="scroll"><table><thead><tr><th>Month</th><th class="n">Late</th><th class="n">Excused</th><th class="n">Explained</th><th class="n">Unexpl.</th></tr></thead><tbody>
    ${months.map(k=>{const m=S.att[k];const dates=Object.entries(ATT).flatMap(([x,l])=>m[x].sort().map(d=>short(d)+' '+l.toLowerCase())).join(', ');return`<tr><td>${monthName(k)}</td>${['L','E','X','U'].map(x=>`<td class="n">${m[x].length||''}</td>`).join('')}</tr><tr><td colspan="5" class="dates">${esc(dates)}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Present every day so far.</p>'}</section>
   <section class="card"><h2>Observations</h2>${S.obs.map(o=>`<div class="ob"><span>${esc(o.label)}</span><span class="meter" style="color:var(--good)"><i style="width:${o.p/maxO*80}%;background:var(--good)"></i>${o.p?'+'+o.p:''}</span><span class="meter" style="color:var(--warn)"><i style="width:${o.n/maxO*80}%;background:var(--warn)"></i>${o.n?'−'+o.n:''}</span></div>`).join('')}</section>
@@ -517,9 +668,11 @@ const MANAGE={
   else{rows=[['Type','Date','Student','Item','Result']];
    for(const [d,m] of Object.entries(D.att[c.id]||{}))for(const [sid,v] of Object.entries(m))rows.push(['Attendance',d,name(stuById(sid)),'',ATT[v]]);
    for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)rows.push(['Observation',d,name(stuById(x.s)),(c.crit.find(cr=>cr.id==x.c)||{}).label,x.v>0?'+':'-']);
+   for(const s of c.students)if(s.ach!=null)rows.push(['Achievement',s.achDate||today(),name(s),'Current mark',s.ach+'%']);
    for(const p of D.prac.filter(p=>p.cid==c.id))for(const s of c.students){const r=p.res[s.id];rows.push(['Work check',p.date,name(s),p.title,!r?'Done':r.t=='A'?'A':r.t=='F'?'Waiting':r.p+'%'])}
    for(const a of D.asm.filter(a=>a.cid==c.id)){for(const [sid,v] of Object.entries(a.res))rows.push([KIND[a.kind],a.date,name(stuById(sid)),'Level',lvText(v)]);
-    for(const [sid,f] of Object.entries(a.fb||{}))for(const [k,l] of FBSEC[a.kind])for(const t of f[k])rows.push([KIND[a.kind],a.date,name(stuById(sid)),l,t])}
+    for(const [sid,f] of Object.entries(a.fb||{}))for(const [k,l] of FBSEC[a.kind])for(const t of f[k])rows.push([KIND[a.kind],a.date,name(stuById(sid)),l,t]);
+    for(const [sid,g] of Object.entries(a.gs||{}))rows.push(['Goal result',g.d,name(stuById(sid)),'Goal from '+a.date,GOAL[g.r]])}
    rows=[rows[0],...rows.slice(1).sort((x,y)=>x[1]<y[1]?-1:x[1]>y[1]?1:0)]}
   const text=rows.map(r=>r.map(q).join(',')).join('\n'),fn=c.name.replace(/[^\w-]+/g,'-')+'-'+(kind=='month'?'attendance':'log')+'-'+today()+'.csv';
   saveFile(fn,text,'text/csv').then(ok=>{if(ok)toast('CSV ready')})}
@@ -554,7 +707,10 @@ async function start(){
  st={cls:(D.classes.find(c=>!c.arch)||{}).id,mode:'att',date:today(),sel:new Set(),prac:null,asm:null,asmView:'level'};
  render();
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
- let day=today();
+ let day=today(),hiddenAt=0;
+ // Home Screen apps stay in memory: when reopened after 5+ minutes away, jump back to today
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();return}
+  if(hiddenAt&&Date.now()-hiddenAt>5*60000&&st.date!=today()){st.date=today();st.sel.clear();$('page').hidden=true;render()}});
  setInterval(()=>{const before=JSON.stringify(D.prac);autoZero();if(JSON.stringify(D.prac)!=before){save();render()}
   if(today()!=day){if(st.date==day)st.date=today();day=today();dailySnapshot();render()}},60000);
 }
