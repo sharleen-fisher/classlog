@@ -209,7 +209,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-10m';
+const APP_VERSION='2026-12-10p';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
@@ -227,6 +227,10 @@ const IMP={'Listening and focus':3,'Takes part in activity':3,'Asks questions':2
 const imp=label=>IMP[label]||1.5;
 const NO_SUGGEST=['Positive class culture'];   // counts in the mark, but never suggested to students (personality-based)
 const SOLID=80;                                // "Helps others" only suggested/expected once achievement is this high
+// Observation score: blank = meeting expectations (level 3). About one green every 5 observed classes lifts it ~60% of the
+// way to 4+; one every 2 classes ~90%. One amber every 10 classes lowers it ~0.5 level.
+const OBS_BASE=3,OBS_UP=.2,OBS_DOWN=.5;
+const ATT_MIN=3;   // attendance suggested only at 3+ non-excused absences, or 3+ lates, in the last 4 weeks
 const helpsOk=(label,s)=>label!='Helps others'||(s.ach!=null&&s.ach>=SOLID);
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -319,9 +323,13 @@ function syncAbsent(){for(const p of D.prac){const day=(D.att[p.cid]||{})[p.date
  for(const sid in p.res)if(p.res[sid].aa&&!away(sid))delete p.res[sid];
  for(const sid in day)if(away(sid)&&!p.res[sid])p.res[sid]={t:'A',aa:true}}}
 
-// work check average for one student (blank = 100%, waiting and absent not counted)
-function workAvg(c,sid){const rs=D.prac.filter(p=>p.cid==c.id).map(p=>p.res[sid]).filter(r=>!r||r.t=='P');
- return rs.length?{avg:Math.round(rs.reduce((t,r)=>t+(r?r.p:100),0)/rs.length),n:rs.length}:null}
+// one work check's value for a student: blank = 100%; waiting and absent = not counted (null),
+// except an automatic "A" from an EXCUSED absence, which counts as blank so excused absences never move the mark
+function pracVal(p,sid){const r=p.res[sid];if(!r)return 100;if(r.t=='P')return r.p;
+ if(r.t=='A'&&r.aa&&((D.att[p.cid]||{})[p.date]||{})[sid]=='E')return 100;return null}
+// work check average for one student
+function workAvg(c,sid){const vs=D.prac.filter(p=>p.cid==c.id).map(p=>pracVal(p,sid)).filter(v=>v!=null);
+ return vs.length?{avg:Math.round(vs.reduce((t,v)=>t+v,0)/vs.length),n:vs.length}:null}
 // support flag: at least 2 checks, low work check average and low achievement
 function flagged(c,s){if(s.ach==null)return null;const w=workAvg(c,s.id);return w&&w.n>=2&&w.avg<FLAG.work&&s.ach<FLAG.ach?w:null}
 // class days = dates with anything logged for the class (attendance, observations, work checks, assessments)
@@ -479,7 +487,8 @@ function act(a,id,el){
  if(a=='tile'){if(st.mode=='stu'){openStudent(id);return}st.sel.has(id)?st.sel.delete(id):st.sel.add(id);render();return}
  if(a=='att'){if(!needSel())return;const ids=selected();commit(()=>{const day=D.att[c.id][st.date]||(D.att[c.id][st.date]={});ids.forEach(s=>{if(id)day[s]=id;else delete day[s]});st.sel.clear()},(id?ATT[id]:'Present')+': '+ids.length);return}
  if(a=='obs'){if(!needSel())return;const v=+el.dataset.v,ids=selected(),o0=D.obs[c.id][st.date]||[],has=s=>o0.some(x=>x.s==s&&x.c==id&&x.v==v),lab=c.crit.find(x=>x.id==id).label;
-  if(ids.every(has)){commit(()=>{D.obs[c.id][st.date]=o0.filter(x=>!(ids.includes(x.s)&&x.c==id&&x.v==v));st.sel.clear()},'Removed '+(v>0?'+ ':'− ')+lab+': '+ids.length);return}
+  // tapping again never removes (remove with the name chip's ×); it just keeps the one mark per day
+  if(ids.every(has)){st.sel.clear();render();toast('Already noted today: '+(v>0?'+ ':'− ')+lab);return}
   commit(()=>{const o=D.obs[c.id][st.date]||(D.obs[c.id][st.date]=[]);ids.forEach(s=>{if(!has(s))o.push({s,c:id,v})});st.sel.clear()},(v>0?'+ ':'− ')+lab+': '+ids.length);return}
  if(a=='unobs'){commit(()=>{D.obs[c.id][st.date].splice(+id,1)},'Removed');return}
  if(a=='pr'||a=='prpct'){if(!needSel())return;const p=D.prac.find(x=>x.id==st.prac);let val=id;
@@ -552,16 +561,19 @@ function score(c,s,mode){
  let t=0,n=0;
  for(const a of D.asm)if(a.cid==c.id&&a.kind=='mine'&&LNUM[a.res[s.id]]!=null){const w=wt(a.date);t+=w*LNUM[a.res[s.id]];n+=w}
  if(n)p.asm=t/n;
- t=0;n=0;for(const x of D.prac)if(x.cid==c.id){const r=x.res[s.id];if(r&&r.t!='P')continue;const w=wt(x.date);t+=w*(r?r.p:100);n+=w}
+ t=0;n=0;for(const x of D.prac)if(x.cid==c.id){const v=pracVal(x,s.id);if(v==null)continue;const w=wt(x.date);t+=w*v;n+=w}
  if(n){p.pracAvg=t/n;p.prac=Math.max(.3,Math.min(4.33,1+(t/n-50)/10))}
- // Observations: (a) green vs amber balance, each mark weighted by the row's importance (75%);
- // (b) range: share of rows (by importance) with at least one green (25%). Helps others only expected at SOLID achievement.
+ // Observations. No note = meeting expectations (OBS_BASE, level 3). Greens (standouts) raise it toward 4+,
+ // ambers (below expectations) lower it. Counted per class day you took observations (attendance is not
+ // looked at, so an excused absence never moves this). Each mark is weighted by the row's importance.
  const impOf={};for(const cr of c.crit)impOf[cr.id]=imp(cr.label);
- let P=0,N=0;const green={};
- for(const [d,o] of Object.entries(D.obs[c.id]||{})){const w=wt(d);if(w)for(const x of o)if(x.s==s.id&&impOf[x.c]!=null){if(x.v>0){P+=w*impOf[x.c];green[x.c]=1}else N+=w*impOf[x.c]}}
- if(P+N){const rowsIn=c.crit.filter(cr=>helpsOk(cr.label,s)),tot=rowsIn.reduce((a,cr)=>a+imp(cr.label),0),
-   cov=tot?rowsIn.reduce((a,cr)=>a+(green[cr.id]?imp(cr.label):0),0)/tot:1;
-  p.obs=.75*(2.5+1.83*(P-N)/(P+N))+.25*(1+3.33*cov);p.rowsShown=rowsIn.filter(cr=>green[cr.id]).length;p.rowsIn=rowsIn.length}
+ const avgImp=c.crit.length?c.crit.reduce((a,cr)=>a+imp(cr.label),0)/c.crit.length:1;
+ let G=0,A=0,Dw=0;const green={};
+ for(const [d,o] of Object.entries(D.obs[c.id]||{})){const w=wt(d);if(!w||!o.length)continue;Dw+=w;
+  for(const x of o)if(x.s==s.id&&impOf[x.c]!=null){const k=w*impOf[x.c]/avgImp;if(x.v>0){G+=k;green[x.c]=1}else A+=k}}
+ if(Dw){const g=G/Dw,a=A/Dw;
+  p.obs=Math.max(.3,Math.min(4.33,OBS_BASE+(4.33-OBS_BASE)*(1-Math.exp(-g/OBS_UP))-(OBS_BASE-.3)*(1-Math.exp(-a/OBS_DOWN))));
+  const rowsIn=c.crit.filter(cr=>helpsOk(cr.label,s));p.rowsShown=rowsIn.filter(cr=>green[cr.id]).length;p.rowsIn=rowsIn.length}
  let pen=0;for(const [d,m] of Object.entries(D.att[c.id]||{})){const v=m[s.id],w=wt(d);if(w&&v)pen+=w*({L:.2,X:.35,U:.5}[v]||0)}
  p.att=Math.max(.3,4.33-pen);
  const keys=['asm','prac','obs','att'].filter(k=>p[k]!=null),tw=keys.reduce((a,k)=>a+W[k],0),v=keys.reduce((a,k)=>a+p[k]*W[k],0)/tw;
@@ -570,11 +582,12 @@ function suggest(c,s,S){
  const why=[],W=weightsFor(s);
  const mine=S.asm.filter(a=>a.kind=='mine'&&LNUM[a.res[s.id]]!=null).map(a=>a.res[s.id]);
  if(mine.length){const v=mine.reduce((t,x)=>t+LNUM[x],0)/mine.length;why.push(`Teacher assessments: average ${nearest(v)} (${mine.slice(-4).join(', ')})`)}
- const pr=S.prac.filter(x=>!x.r||x.r.t=='P');const abs=S.prac.filter(x=>x.r&&x.r.t=='A').length;
- if(pr.length){const avg=pr.reduce((t,x)=>t+(x.r?x.r.p:100),0)/pr.length;why.push(`Work checks: average ${Math.round(avg)}% over ${pr.length} check${pr.length==1?'':'s'}${abs?` (${abs} absent, not counted)`:''}${W.prac<WEIGHTS.prac?`. Counted less because achievement is ${s.ach}%`:''}`)}
+ const pv=S.prac.map(x=>pracVal(x.p,s.id)),pr=pv.filter(v=>v!=null),exc=S.prac.filter((x,i)=>x.r&&x.r.t=='A'&&pv[i]!=null).length,abs=S.prac.filter(x=>x.r&&x.r.t=='A').length-exc;
+ if(pr.length){const avg=pr.reduce((t,v)=>t+v,0)/pr.length;why.push(`Work checks: average ${Math.round(avg)}% over ${pr.length} check${pr.length==1?'':'s'}${exc?` (${exc} excused absence${exc==1?'':'s'}, no effect)`:''}${abs?` (${abs} absent, not counted)`:''}${W.prac<WEIGHTS.prac?`. Counted less because achievement is ${s.ach}%`:''}`)}
  const P=S.obs.reduce((t,o)=>t+o.p,0),N=S.obs.reduce((t,o)=>t+o.n,0);
  if(P+N){const best=[...S.obs].sort((a,b)=>b.p-a.p)[0],worst=[...S.obs].sort((a,b)=>b.n-a.n)[0];
   why.push(`Observations: ${P} positive, ${N} concern${N==1?'':'s'}${best.p?`; most often strong in ${best.label}`:''}${worst.n?`; most concerns: ${worst.label}`:''}`)}
+ else if(Object.values(D.obs[c.id]||{}).some(o=>o.length))why.push('Observations: nothing noted, so meeting expectations');
  const cnt={L:0,E:0,X:0,U:0};for(const m of Object.values(S.att))for(const k in cnt)cnt[k]+=m[k].length;
  why.push(`Attendance: ${cnt.L} late, ${cnt.X} explained, ${cnt.U} unexplained${cnt.E?` (${cnt.E} excused, not counted)`:''}`);
  const g=score(c,s,'w'),rec=score(c,s,'recent'),all=score(c,s,'all');
@@ -589,10 +602,10 @@ function suggest(c,s,S){
 const IDEAL=95;
 // short "how to" tips for the built-in rows; other rows get "Show this more often"
 const TIPS={'Listening and focus':'Listen closely and stay focused during the lesson','Contributes during lesson':'Share ideas and answers more often during the lesson',
- 'Asks questions':'Ask a question when something is unclear','Takes part in activity':'Join in fully with the class activity','Challenges self':'Try the harder questions or extensions',
+ 'Asks questions':'Ask a question when something is unclear','Takes part in activity':'Join in fully with the class activity','Challenges self':'Take initiative: start questions on your own, and try the harder questions or extensions',
  'Helps others':'Offer help to classmates','Positive class culture':'Encourage others and keep the class positive','Completes practice':'Finish the practice work'};
 function nextSteps(c,s,g){
- const out=[],p=g.parts,from=addDays(today(),-RECENT),below=g.pct<IDEAL,MAX=3;
+ const out=[],p=g.parts,from=addDays(today(),-RECENT),below=g.pct<=IDEAL,MAX=3;
  const rows=c.crit.map(cr=>({cr,p:0,n:0,nw:0,last:null}));
  for(const [d,o] of Object.entries(D.obs[c.id]||{}))for(const x of o)if(x.s==s.id){const r=rows.find(r=>r.cr.id==x.c);if(!r)continue;
   if(x.v>0)r.p++;else{r.n++;r.nw+=ageW(d);if(!r.last||d>r.last)r.last=d}}
@@ -604,14 +617,15 @@ function nextSteps(c,s,g){
  // row to show more: importance / (1 + greens), so an important row never noted comes first.
  // Not the amber row, not NO_SUGGEST rows, and Helps others only once achievement is solid.
  if(below){const best=[...rows].sort((a,b)=>b.p-a.p)[0];
-  const grow=rows.filter(r=>r!==worst&&!NO_SUGGEST.includes(r.cr.label)&&helpsOk(r.cr.label,s)&&!(r===best&&r.p))
+  const grow=rows.filter(r=>r!==worst&&!NO_SUGGEST.includes(r.cr.label)&&helpsOk(r.cr.label,s)&&!(r===best&&r.p)&&!(r.cr.label=='Asks questions'&&s.ach!=null&&s.ach>=SOLID))
    .sort((a,b)=>imp(b.cr.label)/(1+b.p)-imp(a.cr.label)/(1+a.p)||imp(b.cr.label)-imp(a.cr.label))[0];
   if(grow)out.push([grow.cr.label,`${TIPS[grow.cr.label]||'Show this more often'}. ${grow.p?'+'+grow.p+' so far':'Not noted yet'}${best&&best.p>grow.p?` (compared with +${best.p} for ${best.cr.label})`:''}`,'',true])}
  // 3. work checks, only while achievement is under 70% (the provincial standard)
  if(below&&(s.ach==null||s.ach<70)&&p.pracAvg!=null&&p.pracAvg<85&&out.length<MAX)out.push(['Completes practice',`${TIPS['Completes practice']}. Work checks average ${Math.round(p.pracAvg)}% (recent ones count most)`,'',true]);
  // 4. attendance in the last 4 weeks (lates, explained, unexplained)
  const n={L:0,X:0,U:0};for(const [d,m] of Object.entries(D.att[c.id]||{}))if(d>=from&&n[m[s.id]]!=null)n[m[s.id]]++;
- const ap=[n.L?n.L+' late':'',n.X?n.X+' explained absence'+(n.X==1?'':'s'):'',n.U?n.U+' unexplained absence'+(n.U==1?'':'s'):''].filter(Boolean);
+ // only a pattern counts: 3+ non-excused absences or 3+ lates in the last 4 weeks (one-offs are never flagged)
+ const ap=(n.X+n.U>=ATT_MIN||n.L>=ATT_MIN)?[n.L?n.L+' late':'',n.X?n.X+' explained absence'+(n.X==1?'':'s'):'',n.U?n.U+' unexplained absence'+(n.U==1?'':'s'):''].filter(Boolean):[];
  if(ap.length&&out.length<MAX)out.push(['Attendance','Be in class and on time. '+ap.join(', ')+' in the last 4 weeks','',true]);
  const latest=kind=>D.asm.filter(a=>a.cid==c.id&&a.kind==kind&&a.fb&&a.fb[s.id]&&a.fb[s.id].b.length).sort((x,y)=>x.date<y.date?1:-1)[0];
  const t=latest('mine'),m=latest('self');
@@ -639,8 +653,8 @@ function openStudent(id){
   <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}${g.enough?`<span class="pct">${g.pct}%</span>`:''}<small>suggested participation</small></div><div>
    ${g.trend?`<div class="trend ${g.trend.dir}">${{up:'&#8593; Trending up',down:'&#8595; Trending down',steady:'&#8594; Steady'}[g.trend.dir]}<span>Last 4 weeks <b>${g.trend.rec}%</b> · Whole course <b>${g.trend.all}%</b></span></div>`:''}
    <ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
-   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Observations weigh important rows more (Listening and focus, Takes part in activity, then Asks questions…) and reward showing a range of rows. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
-   ${g.enough?`<div class="next"><b>What to work on next</b>${g.pct>=IDEAL?`<p>Keep it up: participation is at ${g.pct}%.</p>`:''}${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:''}</div>`:''}
+   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Observations: no note means meeting expectations (level 3); greens (standouts) raise it, ambers lower it, counted per class day with observations, and important rows (Listening and focus, Takes part in activity, then Asks questions…) count more. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
+   ${g.enough?`<div class="next"><b>What to work on next</b>${g.pct>IDEAL?`<p>Keep it up: participation is at ${g.pct}%.</p>`:''}${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:''}</div>`:''}
    <div class="ach"><span>Current achievement</span><b>${s.ach!=null?s.ach+'%':'–'}</b>${s.achDate?`<small>updated ${short(s.achDate)}</small>`:''}<button data-a="achedit" data-id="${s.id}">${s.ach!=null?'Change':'Set'}</button></div></div></section>
   ${fl?`<section class="card flagbox">${FLAG_SVG}<span>Needs support: work checks average ${fl.avg}% and achievement is ${s.ach}%.</span></section>`:''}
   ${ar?`<section class="card flagbox">${FLAG_SVG}<span>${runText(ar)}.</span></section>`:''}
