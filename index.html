@@ -209,7 +209,7 @@ details summary{min-height:36px;display:flex;align-items:center}
 <script>
 {
 const KEY='classlog.data';
-const APP_VERSION='2026-12-10p';
+const APP_VERSION='2026-12-10q';
 const CRIT=['Listening and focus','Contributes during lesson','Asks questions','Takes part in activity','Challenges self','Helps others','Positive class culture'];
 const FB_EXTRA=['Completes practice'];
 const FB_NEEDS=['Attendance'];   // extra option under "Needs to work on" (teacher) and "Goal" (self)
@@ -222,11 +222,14 @@ const ATT={L:'Late',E:'Excused',X:'Explained',U:'Unexplained'};
 const MODES=[['att','Attendance'],['obs','Participation'],['prac','Work check'],['asm','Assessment'],['stu','Students']];
 const KIND={mine:'Teacher assessment',self:'Self-assessment'};
 const WEIGHTS={obs:40,asm:30,prac:15,att:15};   // observations count most (Dec 2026)
-// How important each observation row is (LJ's order). Rows you add yourself count 1.5.
-const IMP={'Listening and focus':3,'Takes part in activity':3,'Asks questions':2.5,'Challenges self':2,'Positive class culture':1.5,'Contributes during lesson':1.25,'Helps others':1};
-const imp=label=>IMP[label]||1.5;
+// How important each observation row is (LJ's order), one order for students doing well (achievement SOLID+)
+// and one for everyone else (including no achievement entered). Rows you add yourself count 1.5.
+const IMP_WELL={'Listening and focus':3,'Takes part in activity':3,'Contributes during lesson':2.5,'Asks questions':2.5,'Positive class culture':2,'Challenges self':2,'Helps others':1};
+const IMP_NOT={'Listening and focus':3,'Takes part in activity':3,'Asks questions':2.5,'Challenges self':2.5,'Positive class culture':2,'Contributes during lesson':1.5,'Helps others':1};
+const SOLID=80;                                // "doing well": the order above, and "Helps others" only suggested/expected from here
+const doingWell=s=>s.ach!=null&&s.ach>=SOLID;
+const impFor=(label,s)=>(doingWell(s)?IMP_WELL:IMP_NOT)[label]||1.5;
 const NO_SUGGEST=['Positive class culture'];   // counts in the mark, but never suggested to students (personality-based)
-const SOLID=80;                                // "Helps others" only suggested/expected once achievement is this high
 // Observation score: blank = meeting expectations (level 3). About one green every 5 observed classes lifts it ~60% of the
 // way to 4+; one every 2 classes ~90%. One amber every 10 classes lowers it ~0.5 level.
 const OBS_BASE=3,OBS_UP=.2,OBS_DOWN=.5;
@@ -566,7 +569,7 @@ function score(c,s,mode){
  // Observations. No note = meeting expectations (OBS_BASE, level 3). Greens (standouts) raise it toward 4+,
  // ambers (below expectations) lower it. Counted per class day you took observations (attendance is not
  // looked at, so an excused absence never moves this). Each mark is weighted by the row's importance.
- const impOf={};for(const cr of c.crit)impOf[cr.id]=imp(cr.label);
+ const imp=l=>impFor(l,s),impOf={};for(const cr of c.crit)impOf[cr.id]=imp(cr.label);
  const avgImp=c.crit.length?c.crit.reduce((a,cr)=>a+imp(cr.label),0)/c.crit.length:1;
  let G=0,A=0,Dw=0;const green={};
  for(const [d,o] of Object.entries(D.obs[c.id]||{})){const w=wt(d);if(!w||!o.length)continue;Dw+=w;
@@ -611,13 +614,14 @@ function nextSteps(c,s,g){
   if(x.v>0)r.p++;else{r.n++;r.nw+=ageW(d);if(!r.last||d>r.last)r.last=d}}
  // 1. most frequent amber concern (recent ones weigh more)
  // amber concern: most frequent, recent ones and important rows weigh more; never a NO_SUGGEST row
+ const imp=l=>impFor(l,s);
  const worst=rows.filter(r=>r.n&&!NO_SUGGEST.includes(r.cr.label)).sort((a,b)=>b.nw*imp(b.cr.label)-a.nw*imp(a.cr.label))[0];
  if(worst)out.push([worst.cr.label,`${TIPS[worst.cr.label]||'Work on this'}. ${worst.n} concern${worst.n==1?'':'s'} noted, latest ${short(worst.last)}`,'',true]);
  // 2. below the ideal: the row they show least (never noted, or far fewer greens than their strongest)
  // row to show more: importance / (1 + greens), so an important row never noted comes first.
  // Not the amber row, not NO_SUGGEST rows, and Helps others only once achievement is solid.
  if(below){const best=[...rows].sort((a,b)=>b.p-a.p)[0];
-  const grow=rows.filter(r=>r!==worst&&!NO_SUGGEST.includes(r.cr.label)&&helpsOk(r.cr.label,s)&&!(r===best&&r.p)&&!(r.cr.label=='Asks questions'&&s.ach!=null&&s.ach>=SOLID))
+  const grow=rows.filter(r=>r!==worst&&!NO_SUGGEST.includes(r.cr.label)&&helpsOk(r.cr.label,s)&&!(r===best&&r.p))
    .sort((a,b)=>imp(b.cr.label)/(1+b.p)-imp(a.cr.label)/(1+a.p)||imp(b.cr.label)-imp(a.cr.label))[0];
   if(grow)out.push([grow.cr.label,`${TIPS[grow.cr.label]||'Show this more often'}. ${grow.p?'+'+grow.p+' so far':'Not noted yet'}${best&&best.p>grow.p?` (compared with +${best.p} for ${best.cr.label})`:''}`,'',true])}
  // 3. work checks, only while achievement is under 70% (the provincial standard)
@@ -653,7 +657,7 @@ function openStudent(id){
   <section class="card grade"><div class="lvl">${g.enough?g.lvl:'–'}${g.enough?`<span class="pct">${g.pct}%</span>`:''}<small>suggested participation</small></div><div>
    ${g.trend?`<div class="trend ${g.trend.dir}">${{up:'&#8593; Trending up',down:'&#8595; Trending down',steady:'&#8594; Steady'}[g.trend.dir]}<span>Last 4 weeks <b>${g.trend.rec}%</b> · Whole course <b>${g.trend.all}%</b></span></div>`:''}
    <ul>${g.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
-   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Observations: no note means meeting expectations (level 3); greens (standouts) raise it, ambers lower it, counted per class day with observations, and important rows (Listening and focus, Takes part in activity, then Asks questions…) count more. Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
+   <div class="how">A suggestion only. Weights: observations ${g.W.obs}%, teacher assessments ${g.W.asm}%, work checks ${g.W.prac}%, attendance ${g.W.att}%. Observations: no note means meeting expectations (level 3); greens (standouts) raise it, ambers lower it, counted per class day with observations, and important rows count more (Listening and focus and Takes part in activity most; the rest of the order depends on whether achievement is 80%+). Recent records count more: something from a month ago counts half, and older records never less than a quarter. Self-assessments and excused absences are not counted.${g.W.prac<WEIGHTS.prac?' With high achievement, work checks count less and observations more.':''}</div>
    ${g.enough?`<div class="next"><b>What to work on next</b>${g.pct>IDEAL?`<p>Keep it up: participation is at ${g.pct}%.</p>`:''}${nx.length?`<ul>${nx.map(([h,t,x])=>`<li><b>${esc(h)}:</b> ${esc(t)}${x?`<br><small class="ev">${x}</small>`:''}</li>`).join('')}</ul>`:''}</div>`:''}
    <div class="ach"><span>Current achievement</span><b>${s.ach!=null?s.ach+'%':'–'}</b>${s.achDate?`<small>updated ${short(s.achDate)}</small>`:''}<button data-a="achedit" data-id="${s.id}">${s.ach!=null?'Change':'Set'}</button></div></div></section>
   ${fl?`<section class="card flagbox">${FLAG_SVG}<span>Needs support: work checks average ${fl.avg}% and achievement is ${s.ach}%.</span></section>`:''}
